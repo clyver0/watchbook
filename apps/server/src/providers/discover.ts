@@ -19,6 +19,10 @@ import {
   searchMediaWithPeople,
   type CinemetaMetaRaw,
 } from './search.js';
+import {
+  clearWikidataPersonCache,
+  fetchWikidataPersonFilmography,
+} from './wikidata.js';
 
 export const DISCOVER_GENRES = [
   'Action',
@@ -189,6 +193,7 @@ export function clearDiscoverCaches(): void {
   catalogCache.clear();
   metaCache.clear();
   tmdbPersonCache.clear();
+  clearWikidataPersonCache();
 }
 
 export function clearDiscoverCache(): void {
@@ -203,12 +208,16 @@ function normalizeText(value: string): string {
     .trim();
 }
 
+function normalizePersonTokens(value: string): string {
+  return normalizeText(value).replace(/[.,]/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
 export function matchesPerson(
   item: MediaSearchResult,
   person: string,
   role: MediaPersonRole = 'any',
 ): boolean {
-  const tokens = normalizeText(person).split(/\s+/).filter(Boolean);
+  const tokens = normalizePersonTokens(person).split(' ').filter(Boolean);
   if (tokens.length === 0) return true;
 
   let credits: string[];
@@ -227,7 +236,7 @@ export function matchesPerson(
   }
 
   return credits.some((credit) => {
-    const folded = normalizeText(credit);
+    const folded = normalizePersonTokens(credit);
     return tokens.every((token) => folded.includes(token));
   });
 }
@@ -288,6 +297,12 @@ async function fetchCinemetaSearchByTerm(params: {
   timeoutMs: number;
 }): Promise<MediaSearchResult[]> {
   const url = `https://v3-cinemeta.strem.io/catalog/${params.mediaType}/top/search=${encodeURIComponent(params.term)}.json`;
+  const now = Date.now();
+  const cached = catalogCache.get(url);
+  if (cached && cached.expiresAt > now) {
+    return cached.items;
+  }
+
   const data = await fetchJsonWithTimeout<CinemetaCatalogResponse>(
     params.httpFetch,
     url,
@@ -300,6 +315,16 @@ async function fetchCinemetaSearchByTerm(params: {
     const mapped = mapCinemetaMetaToResult(meta, params.mediaType, 'cinemeta');
     if (mapped) items.push(mapped);
   }
+
+  if (catalogCache.size >= MAX_CACHE_ENTRIES) {
+    const oldestKey = catalogCache.keys().next().value;
+    if (oldestKey) catalogCache.delete(oldestKey);
+  }
+  catalogCache.set(url, {
+    expiresAt: now + CATALOG_CACHE_TTL_MS,
+    items,
+  });
+
   return items;
 }
 
@@ -457,7 +482,7 @@ async function fetchTmdbPersonFilmography(params: {
       source: 'tmdb',
     });
 
-    if (out.length >= 60) break;
+    if (out.length >= 200) break;
   }
 
   return out;
@@ -612,26 +637,58 @@ async function hydrateStubCandidates(
   },
   httpFetch: HttpFetch,
   timeoutMs: number,
-  maxHydrate = 40,
+  maxUncachedHydrate = 28,
   batchSize = 10,
 ): Promise<MediaSearchResult[]> {
-  const indicesToHydrate: number[] = [];
-  for (let i = 0; i < items.length && indicesToHydrate.length < maxHydrate; i += 1) {
-    if (isStubCandidate(items[i]!, needs)) {
-      indicesToHydrate.push(i);
+  const copy = [...items];
+  const now = Date.now();
+  const uncachedIndices: number[] = [];
+
+  // 1. Apply all metaCache hits immediately (0 network subrequests)
+  for (let i = 0; i < copy.length; i += 1) {
+    const target = copy[i]!;
+    if (!isStubCandidate(target, needs)) continue;
+
+    const cleanId = target.externalIds.imdbId?.trim();
+    if (!cleanId) continue;
+
+    const baseCacheKey = `${target.mediaType}:${cleanId}:base`;
+    const hydrateCacheKey = `${target.mediaType}:${cleanId}:hydrate`;
+    const cached =
+      (metaCache.get(baseCacheKey)?.expiresAt ?? 0) > now
+        ? metaCache.get(baseCacheKey)
+        : (metaCache.get(hydrateCacheKey)?.expiresAt ?? 0) > now
+          ? metaCache.get(hydrateCacheKey)
+          : undefined;
+    if (cached) {
+      if (cached.item) {
+        const keepExistingPoster = target.posterUrl?.includes('media-amazon.com');
+        const merged = mergeSearchItems(cached.item, target);
+        copy[i] = {
+          ...merged,
+          ...(keepExistingPoster ? { posterUrl: target.posterUrl } : {}),
+        };
+      }
+      continue;
+    }
+
+    if (uncachedIndices.length < maxUncachedHydrate) {
+      uncachedIndices.push(i);
     }
   }
-  if (indicesToHydrate.length === 0) return items;
 
-  const copy = [...items];
-  for (let start = 0; start < indicesToHydrate.length; start += batchSize) {
-    const batch = indicesToHydrate.slice(start, start + batchSize);
+  if (uncachedIndices.length === 0) return copy;
+
+  // 2. Fetch uncached stubs in bounded parallel batches (Worker-safe subrequest budget)
+  for (let start = 0; start < uncachedIndices.length; start += batchSize) {
+    const batch = uncachedIndices.slice(start, start + batchSize);
     const settled = await Promise.allSettled(
       batch.map(async (idx) => {
         const target = copy[idx]!;
         const details = await getMediaDetails({
           mediaType: target.mediaType,
           imdbId: target.externalIds.imdbId!,
+          skipExtraImages: true,
           httpFetch,
           timeoutMs,
         });
@@ -994,6 +1051,15 @@ export async function discoverMedia(
         )
       : [];
 
+    const wikidataTasks = peopleFilters.map((personName) =>
+      fetchWikidataPersonFilmography({
+        person: personName,
+        mediaTypes,
+        httpFetch: params.httpFetch,
+        timeoutMs: params.timeoutMs,
+      }).then((entries) => ({ personName, entries })),
+    );
+
     // When the user ALSO typed a text query (e.g. q="elizabethtown" + people=["Kirsten Dunst"]),
     // fetch candidates for `query` in parallel so titles outside Cinemeta's top-20 person cap
     // are always included and prioritized for hydration!
@@ -1010,13 +1076,19 @@ export async function discoverMedia(
             people: PersonSuggestion[];
           }>({ results: [], people: [] });
 
-    const [searchSettled, catalogSettled, tmdbSettled, querySettled] =
-      await Promise.all([
-        Promise.allSettled(searchTasks),
-        Promise.allSettled(catalogScanTasks),
-        Promise.allSettled(tmdbTasks),
-        Promise.allSettled([querySearchTask]),
-      ]);
+    const [
+      searchSettled,
+      catalogSettled,
+      tmdbSettled,
+      wikidataSettled,
+      querySettled,
+    ] = await Promise.all([
+      Promise.allSettled(searchTasks),
+      Promise.allSettled(catalogScanTasks),
+      Promise.allSettled(tmdbTasks),
+      Promise.allSettled(wikidataTasks),
+      Promise.allSettled([querySearchTask]),
+    ]);
 
     const queryItems: MediaSearchResult[] = [];
     if (querySettled[0]?.status === 'fulfilled') {
@@ -1024,21 +1096,63 @@ export async function discoverMedia(
       queryItems.push(...querySettled[0].value.results);
     }
 
+    const candidateKeys = (item: MediaSearchResult): string[] => {
+      const keys: string[] = [];
+      if (item.externalIds.imdbId) {
+        keys.push(`${item.mediaType}:${item.externalIds.imdbId}`);
+      }
+      keys.push(
+        `${item.mediaType}:${normalizeText(item.title)}:${item.year ?? ''}`,
+      );
+      return keys;
+    };
+    const primaryKey = (item: MediaSearchResult): string => candidateKeys(item)[0]!;
+
     // Track how many distinct selected people surfaced each candidate so
     // intersection titles (e.g. Nolan + Pattinson -> Tenet) hydrate first!
+    // Key by BOTH imdbId and normalized title+year so TMDB items merged into
+    // Cinemeta/Wikidata items preserve their hit count and popularity score.
     const personHitSets = new Map<string, Set<string>>();
+    const popularityScores = new Map<string, number>();
+    let hasExternalPopularitySignal = false;
+
+    const addPopularity = (item: MediaSearchResult, bonus: number) => {
+      for (const key of candidateKeys(item)) {
+        popularityScores.set(key, (popularityScores.get(key) ?? 0) + bonus);
+      }
+    };
+
     const recordHits = (personName: string, items: MediaSearchResult[]) => {
       for (const item of items) {
-        const key = item.externalIds.imdbId
-          ? `${item.mediaType}:${item.externalIds.imdbId}`
-          : `${item.mediaType}:${item.title.trim().toLowerCase()}:${item.year ?? ''}`;
-        let set = personHitSets.get(key);
-        if (!set) {
-          set = new Set<string>();
-          personHitSets.set(key, set);
+        for (const key of candidateKeys(item)) {
+          let set = personHitSets.get(key);
+          if (!set) {
+            set = new Set<string>();
+            personHitSets.set(key, set);
+          }
+          set.add(personName);
         }
-        set.add(personName);
       }
+    };
+
+    const getHitCount = (item: MediaSearchResult): number => {
+      const merged = new Set<string>();
+      for (const key of candidateKeys(item)) {
+        const set = personHitSets.get(key);
+        if (set) {
+          for (const p of set) merged.add(p);
+        }
+      }
+      return merged.size;
+    };
+
+    const getPopularityScore = (item: MediaSearchResult): number => {
+      let best = 0;
+      for (const key of candidateKeys(item)) {
+        const s = popularityScores.get(key) ?? 0;
+        if (s > best) best = s;
+      }
+      return best;
     };
 
     const moviePool: MediaSearchResult[] = [];
@@ -1057,6 +1171,9 @@ export async function discoverMedia(
     for (const res of searchSettled) {
       if (res.status === 'fulfilled') {
         recordHits(res.value.personName, res.value.items);
+        res.value.items.forEach((item, idx) => {
+          addPopularity(item, 60 + Math.max(0, 25 - idx));
+        });
         pushToTypePool(res.value.items);
       }
     }
@@ -1065,14 +1182,30 @@ export async function discoverMedia(
         for (const item of res.value) {
           if (peopleFilters.every((p) => matchesPerson(item, p, personRole))) {
             for (const p of peopleFilters) recordHits(p, [item]);
+            addPopularity(item, 120);
             pushToTypePool([item]);
           }
         }
       }
     }
+    for (const res of wikidataSettled) {
+      if (res.status === 'fulfilled' && res.value.entries.length > 0) {
+        hasExternalPopularitySignal = true;
+        const wdItems = res.value.entries.map((e) => e.item);
+        recordHits(res.value.personName, wdItems);
+        for (const entry of res.value.entries) {
+          addPopularity(entry.item, Math.max(10, 300 - entry.popularityRank * 2));
+        }
+        pushToTypePool(wdItems);
+      }
+    }
     for (const res of tmdbSettled) {
-      if (res.status === 'fulfilled') {
+      if (res.status === 'fulfilled' && res.value.items.length > 0) {
+        hasExternalPopularitySignal = true;
         recordHits(res.value.personName, res.value.items);
+        res.value.items.forEach((item, idx) => {
+          addPopularity(item, Math.max(10, 220 - idx));
+        });
         pushToTypePool(res.value.items);
       }
     }
@@ -1087,34 +1220,49 @@ export async function discoverMedia(
           )
         : dedupeCatalogItems([...moviePool, ...seriesPool]);
 
-    if (peopleFilters.length > 1) {
-      const queryKeySet = new Set(
-        queryItems.map((item) =>
-          item.externalIds.imdbId
-            ? `${item.mediaType}:${item.externalIds.imdbId}`
-            : `${item.mediaType}:${item.title.trim().toLowerCase()}:${item.year ?? ''}`,
-        ),
-      );
+    if (peopleFilters.length > 1 || hasExternalPopularitySignal) {
+      const queryKeySet = new Set(queryItems.flatMap(candidateKeys));
+      const originalIndex = new Map<string, number>();
+      rawCandidates.forEach((item, idx) => {
+        originalIndex.set(primaryKey(item), idx);
+      });
+
       rawCandidates.sort((a, b) => {
-        const keyA = a.externalIds.imdbId
-          ? `${a.mediaType}:${a.externalIds.imdbId}`
-          : `${a.mediaType}:${a.title.trim().toLowerCase()}:${a.year ?? ''}`;
-        const keyB = b.externalIds.imdbId
-          ? `${b.mediaType}:${b.externalIds.imdbId}`
-          : `${b.mediaType}:${b.title.trim().toLowerCase()}:${b.year ?? ''}`;
-        const qDiff =
-          (queryKeySet.has(keyB) ? 1 : 0) - (queryKeySet.has(keyA) ? 1 : 0);
-        if (qDiff !== 0) return qDiff;
-        return (personHitSets.get(keyB)?.size ?? 0) - (personHitSets.get(keyA)?.size ?? 0);
+        const qA = candidateKeys(a).some((k) => queryKeySet.has(k)) ? 1 : 0;
+        const qB = candidateKeys(b).some((k) => queryKeySet.has(k)) ? 1 : 0;
+        if (qB !== qA) return qB - qA;
+        if (peopleFilters.length > 1) {
+          const hitDiff = getHitCount(b) - getHitCount(a);
+          if (hitDiff !== 0) return hitDiff;
+        }
+        if (hasExternalPopularitySignal) {
+          const popDiff = getPopularityScore(b) - getPopularityScore(a);
+          if (popDiff !== 0) return popDiff;
+        }
+        return (
+          (originalIndex.get(primaryKey(a)) ?? 0) -
+          (originalIndex.get(primaryKey(b)) ?? 0)
+        );
       });
     }
 
+    // Keep total subrequests safely within Cloudflare Workers Free tier (50),
+    // accounting for Cinemeta search/catalog + Wikidata + optional TMDB + query overhead.
+    const estimatedPreHydrateSubrequests =
+      peopleFilters.length * mediaTypes.length +
+      mediaTypes.length * 2 +
+      (hasExternalPopularitySignal ? peopleFilters.length * 8 : 0) +
+      (params.tmdbApiKey ? peopleFilters.length * 2 : 0) +
+      (query.length > 0 ? 4 : 0);
+    const maxUncachedHydrate = hasExternalPopularitySignal
+      ? Math.max(8, Math.min(28, 46 - estimatedPreHydrateSubrequests))
+      : 40;
     rawCandidates = await hydrateStubCandidates(
       rawCandidates,
       hydrationNeeds,
       params.httpFetch,
       params.timeoutMs,
-      peopleFilters.length > 1 ? 50 : 40,
+      maxUncachedHydrate,
     );
     sourceLikelyHasMore = false;
   } else if (query.length > 0) {
@@ -1260,15 +1408,17 @@ export async function discoverMedia(
   );
 
   const sorted = sortDiscoverItems(filtered, params.sort);
-  const sliced = sorted.slice(0, pageSize);
+  const isLocalPaginated = hasPeopleFilter || query.length > 0;
+  const start = isLocalPaginated ? (page - 1) * pageSize : 0;
+  const sliced = sorted.slice(start, start + pageSize);
+  const hasMore = isLocalPaginated
+    ? start + pageSize < sorted.length
+    : sorted.length > pageSize || (sourceLikelyHasMore && page < 10);
 
   return {
     items: sliced,
     page,
-    hasMore:
-      !hasPeopleFilter &&
-      query.length === 0 &&
-      (sorted.length > pageSize || (sourceLikelyHasMore && page < 10)),
+    hasMore,
     availableGenres: [...DISCOVER_GENRES],
     totalCandidates: sorted.length,
     ...(people.length > 0 ? { people } : {}),
@@ -1506,14 +1656,27 @@ export async function getMediaDetails(params: {
   imdbId: string;
   tmdbId?: number;
   tmdbApiKey?: string;
+  skipExtraImages?: boolean;
   httpFetch: HttpFetch;
   timeoutMs: number;
 }): Promise<MediaSearchResult | null> {
   const cleanId = params.imdbId.trim();
   if (!/^tt\d+$/.test(cleanId)) return null;
 
-  const cacheKey = `${params.mediaType}:${cleanId}:${params.tmdbApiKey ? 'tmdb' : 'base'}`;
+  const cacheSuffix = params.skipExtraImages
+    ? 'hydrate'
+    : params.tmdbApiKey
+      ? 'tmdb'
+      : 'base';
+  const cacheKey = `${params.mediaType}:${cleanId}:${cacheSuffix}`;
   const now = Date.now();
+  // When hydrating, reuse a richer `:base` entry if already cached
+  if (params.skipExtraImages) {
+    const baseCached = metaCache.get(`${params.mediaType}:${cleanId}:base`);
+    if (baseCached && baseCached.expiresAt > now) {
+      return baseCached.item;
+    }
+  }
   const cached = metaCache.get(cacheKey);
   if (cached && cached.expiresAt > now) {
     // Refresh LRU order
@@ -1538,7 +1701,7 @@ export async function getMediaDetails(params: {
 
   let item: MediaSearchResult | null = baseItem;
 
-  if (baseItem && data?.meta) {
+  if (baseItem && data?.meta && !params.skipExtraImages) {
     const excludeUrls = new Set<string>();
     if (baseItem.posterUrl?.trim()) {
       excludeUrls.add(normalizeImageKey(baseItem.posterUrl));

@@ -1908,3 +1908,361 @@ describe('9. Deterministic Bilingual AI Filter Parser Stress Matrix', () => {
     }
   });
 });
+
+// ============================================================================
+// 10. WIKIDATA 100+ FILMOGRAPHY, PAGINATION, DISAMBIGUATION & RESILIENCE
+// ============================================================================
+describe('10. Wikidata 100+ Filmography, Pagination & Resilience', () => {
+  beforeEach(() => {
+    clearDiscoverCache();
+  });
+
+  function makeWbEntity(opts: {
+    qid: string;
+    imdbId?: string;
+    enLabel?: string;
+    mulLabel?: string;
+    instanceQid: string;
+    year?: number;
+    castQids?: string[];
+    directorQids?: string[];
+    writerQids?: string[];
+  }) {
+    const labels: Record<string, { value: string }> = {};
+    if (opts.enLabel) labels.en = { value: opts.enLabel };
+    if (opts.mulLabel) labels.mul = { value: opts.mulLabel };
+
+    const claims: Record<string, unknown[]> = {
+      P31: [{ mainsnak: { datavalue: { value: { id: opts.instanceQid } } } }],
+    };
+    if (opts.imdbId) {
+      claims.P345 = [
+        { rank: 'preferred', mainsnak: { datavalue: { value: opts.imdbId } } },
+      ];
+    }
+    if (opts.year) {
+      claims.P577 = [
+        {
+          mainsnak: {
+            datavalue: { value: { time: `+${opts.year}-01-01T00:00:00Z` } },
+          },
+        },
+      ];
+    }
+    if (opts.castQids?.length) {
+      claims.P161 = opts.castQids.map((id) => ({
+        mainsnak: { datavalue: { value: { id } } },
+      }));
+    }
+    if (opts.directorQids?.length) {
+      claims.P57 = opts.directorQids.map((id) => ({
+        mainsnak: { datavalue: { value: { id } } },
+      }));
+    }
+    if (opts.writerQids?.length) {
+      claims.P58 = opts.writerQids.map((id) => ({
+        mainsnak: { datavalue: { value: { id } } },
+      }));
+    }
+    return { id: opts.qid, labels, claims };
+  }
+
+  it('fetches 115+ titles from Wikidata across 3 CirrusSearch pages (including mul-only Elizabethtown), filters out TV episodes/games, and paginates properly', async () => {
+    const totalMovies = 115;
+    const allWorkQids: string[] = [];
+    const entityStore: Record<string, unknown> = {
+      // Non-human disambiguation distractor
+      Q999001: {
+        id: 'Q999001',
+        labels: { en: { value: 'Kirsten Dunst (song)' } },
+        claims: {
+          P31: [{ mainsnak: { datavalue: { value: { id: 'Q134556' } } } }],
+        },
+      },
+      // Real human actor Q76478
+      Q76478: {
+        id: 'Q76478',
+        labels: { en: { value: 'Kirsten Dunst' } },
+        claims: {
+          P31: [{ mainsnak: { datavalue: { value: { id: 'Q5' } } } }],
+          P345: [{ mainsnak: { datavalue: { value: 'nm0000379' } } }],
+          P106: [{ mainsnak: { datavalue: { value: { id: 'Q33999' } } } }],
+        },
+        sitelinks: { enwiki: {}, ptwiki: {}, frwiki: {} },
+      },
+    };
+
+    // Add 115 valid movies (putting Elizabethtown at #14 with mul-only label, Drop Dead Gorgeous at #34)
+    for (let i = 0; i < totalMovies; i += 1) {
+      const qid = `Q1000${i}`;
+      allWorkQids.push(qid);
+      if (i === 13) {
+        entityStore[qid] = makeWbEntity({
+          qid,
+          imdbId: 'tt0368709',
+          mulLabel: 'Elizabethtown',
+          instanceQid: 'Q11424',
+          year: 2005,
+          castQids: ['Q76478'],
+        });
+      } else if (i === 33) {
+        entityStore[qid] = makeWbEntity({
+          qid,
+          imdbId: 'tt0157503',
+          mulLabel: 'Drop Dead Gorgeous',
+          instanceQid: 'Q11424',
+          year: 1999,
+          castQids: ['Q76478'],
+        });
+      } else {
+        entityStore[qid] = makeWbEntity({
+          qid,
+          imdbId: `tt700${String(i).padStart(4, '0')}`,
+          enLabel: `Kirsten Film #${i + 1}`,
+          instanceQid: 'Q11424',
+          year: 1994 + (i % 30),
+          castQids: ['Q76478'],
+        });
+      }
+    }
+
+    // Add a TV episode and a video game that MUST be filtered out
+    allWorkQids.push('Q999888', 'Q999889');
+    entityStore.Q999888 = makeWbEntity({
+      qid: 'Q999888',
+      imdbId: 'tt9998881',
+      enLabel: 'Random TV Episode',
+      instanceQid: 'Q21191270',
+      year: 2015,
+      castQids: ['Q76478'],
+    });
+    entityStore.Q999889 = makeWbEntity({
+      qid: 'Q999889',
+      imdbId: 'tt9998882',
+      enLabel: 'Spider-Man Video Game',
+      instanceQid: 'Q7889',
+      year: 2004,
+      castQids: ['Q76478'],
+    });
+
+    const mockFetch: HttpFetch = async (input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.includes('action=wbsearchentities')) {
+        return jsonResponse({
+          search: [
+            { id: 'Q999001', label: 'Kirsten Dunst (song)' },
+            { id: 'Q76478', label: 'Kirsten Dunst' },
+          ],
+        });
+      }
+      if (url.includes('action=query&list=search')) {
+        const u = new URL(url);
+        const offset = Number(u.searchParams.get('sroffset') ?? '0');
+        const slice = allWorkQids.slice(offset, offset + 50);
+        const hasNext = offset + 50 < allWorkQids.length;
+        return jsonResponse({
+          query: { search: slice.map((title) => ({ title })) },
+          ...(hasNext ? { continue: { sroffset: offset + 50 } } : {}),
+        });
+      }
+      if (url.includes('action=wbgetentities')) {
+        const u = new URL(url);
+        const ids = (u.searchParams.get('ids') ?? '').split('|').filter(Boolean);
+        const entities: Record<string, unknown> = {};
+        for (const id of ids) {
+          if (entityStore[id]) entities[id] = entityStore[id];
+        }
+        return jsonResponse({ entities });
+      }
+      return jsonResponse({ metas: [] });
+    };
+
+    const page1 = await discoverMedia({
+      type: 'movie',
+      people: ['Kirsten Dunst'],
+      sort: 'popular',
+      page: 1,
+      pageSize: 36,
+      httpFetch: mockFetch,
+      timeoutMs: 3000,
+    });
+
+    expect(page1.totalCandidates).toBe(115);
+    expect(page1.items).toHaveLength(36);
+    expect(page1.hasMore).toBe(true);
+    expect(page1.items.map((i) => i.title)).toContain('Elizabethtown');
+    expect(page1.items.map((i) => i.title)).toContain('Drop Dead Gorgeous');
+    expect(page1.items.map((i) => i.title)).not.toContain('Random TV Episode');
+    expect(page1.items.map((i) => i.title)).not.toContain('Spider-Man Video Game');
+
+    const eliza = page1.items.find((i) => i.title === 'Elizabethtown');
+    expect(eliza?.posterUrl).toBe(
+      'https://images.metahub.space/poster/medium/tt0368709/img',
+    );
+    expect(eliza?.year).toBe(2005);
+
+    // Page 2 (items 37..72) — served from cache, no duplicates with page 1
+    const page2 = await discoverMedia({
+      type: 'movie',
+      people: ['Kirsten Dunst'],
+      sort: 'popular',
+      page: 2,
+      pageSize: 36,
+      httpFetch: mockFetch,
+      timeoutMs: 3000,
+    });
+    expect(page2.items).toHaveLength(36);
+    expect(page2.hasMore).toBe(true);
+    const p1Ids = new Set(page1.items.map((i) => i.externalIds.imdbId));
+    expect(page2.items.some((i) => p1Ids.has(i.externalIds.imdbId))).toBe(false);
+
+    // Page 4 (final partial page: 115 - 108 = 7 items)
+    const page4 = await discoverMedia({
+      type: 'movie',
+      people: ['Kirsten Dunst'],
+      sort: 'popular',
+      page: 4,
+      pageSize: 36,
+      httpFetch: mockFetch,
+      timeoutMs: 3000,
+    });
+    expect(page4.items).toHaveLength(7);
+    expect(page4.hasMore).toBe(false);
+  });
+
+  it('intersects two people via Wikidata filmographies (Kirsten Dunst + Tobey Maguire -> Spider-Man)', async () => {
+    const entityStore: Record<string, unknown> = {
+      Q76478: {
+        id: 'Q76478',
+        labels: { en: { value: 'Kirsten Dunst' } },
+        claims: {
+          P31: [{ mainsnak: { datavalue: { value: { id: 'Q5' } } } }],
+          P345: [{ mainsnak: { datavalue: { value: 'nm0000379' } } }],
+        },
+      },
+      Q165524: {
+        id: 'Q165524',
+        labels: { en: { value: 'Tobey Maguire' } },
+        claims: {
+          P31: [{ mainsnak: { datavalue: { value: { id: 'Q5' } } } }],
+          P345: [{ mainsnak: { datavalue: { value: 'nm0001497' } } }],
+        },
+      },
+      Q484442: makeWbEntity({
+        qid: 'Q484442',
+        imdbId: 'tt0145487',
+        enLabel: 'Spider-Man',
+        instanceQid: 'Q11424',
+        year: 2002,
+        castQids: ['Q76478', 'Q165524'],
+      }),
+      Q591290: makeWbEntity({
+        qid: 'Q591290',
+        imdbId: 'tt0368709',
+        mulLabel: 'Elizabethtown',
+        instanceQid: 'Q11424',
+        year: 2005,
+        castQids: ['Q76478'],
+      }),
+      Q182491: makeWbEntity({
+        qid: 'Q182491',
+        imdbId: 'tt0209144',
+        enLabel: 'Seabiscuit',
+        instanceQid: 'Q11424',
+        year: 2003,
+        castQids: ['Q165524'],
+      }),
+    };
+
+    const mockFetch: HttpFetch = async (input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.includes('action=wbsearchentities')) {
+        if (url.includes('Kirsten')) {
+          return jsonResponse({ search: [{ id: 'Q76478', label: 'Kirsten Dunst' }] });
+        }
+        return jsonResponse({ search: [{ id: 'Q165524', label: 'Tobey Maguire' }] });
+      }
+      if (url.includes('action=query&list=search')) {
+        if (url.includes('Q76478')) {
+          return jsonResponse({
+            query: { search: [{ title: 'Q484442' }, { title: 'Q591290' }] },
+          });
+        }
+        return jsonResponse({
+          query: { search: [{ title: 'Q484442' }, { title: 'Q182491' }] },
+        });
+      }
+      if (url.includes('action=wbgetentities')) {
+        const u = new URL(url);
+        const ids = (u.searchParams.get('ids') ?? '').split('|').filter(Boolean);
+        const entities: Record<string, unknown> = {};
+        for (const id of ids) {
+          if (entityStore[id]) entities[id] = entityStore[id];
+        }
+        return jsonResponse({ entities });
+      }
+      return jsonResponse({ metas: [] });
+    };
+
+    const res = await discoverMedia({
+      type: 'movie',
+      people: ['Kirsten Dunst', 'Tobey Maguire'],
+      sort: 'popular',
+      page: 1,
+      httpFetch: mockFetch,
+      timeoutMs: 3000,
+    });
+
+    expect(res.items.map((i) => i.title)).toEqual(['Spider-Man']);
+  });
+
+  it('matches punctuation variants like "Robert Downey Jr." vs "Robert Downey Jr"', () => {
+    const item: MediaSearchResult = {
+      mediaType: 'movie',
+      title: 'Iron Man',
+      year: 2008,
+      cast: ['Robert Downey Jr'],
+      trailerUrl: 'https://youtube.com',
+      externalIds: { imdbId: 'tt0371746' },
+      source: 'wikidata',
+    };
+    expect(matchesPerson(item, 'Robert Downey Jr.', 'cast')).toBe(true);
+    expect(matchesPerson(item, 'Robert Downey Jr', 'any')).toBe(true);
+  });
+
+  it('falls back gracefully to Cinemeta when Wikidata returns 429', async () => {
+    const mockFetch: HttpFetch = async (input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.includes('wikidata.org')) {
+        return new Response('Too many requests', { status: 429 });
+      }
+      if (url.includes('/catalog/movie/top/search=')) {
+        return jsonResponse({
+          metas: [{ id: 'tt0368709', name: 'Elizabethtown', year: 2005 }],
+        });
+      }
+      if (url.includes('/meta/movie/tt0368709.json')) {
+        return jsonResponse({
+          meta: {
+            id: 'tt0368709',
+            name: 'Elizabethtown',
+            year: 2005,
+            cast: ['Orlando Bloom', 'Kirsten Dunst'],
+          },
+        });
+      }
+      return jsonResponse({ metas: [] });
+    };
+
+    const res = await discoverMedia({
+      type: 'movie',
+      people: ['Kirsten Dunst'],
+      sort: 'popular',
+      page: 1,
+      httpFetch: mockFetch,
+      timeoutMs: 3000,
+    });
+
+    expect(res.items.map((i) => i.title)).toEqual(['Elizabethtown']);
+  });
+});

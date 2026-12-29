@@ -38,6 +38,24 @@ function getMimeType(filePath: string): string {
   return MIME_TYPES[ext] ?? 'application/octet-stream';
 }
 
+function getStaticCacheControl(reqPath: string): string {
+  const normalized = reqPath.toLowerCase();
+  if (
+    normalized === '/' ||
+    normalized === '/index.html' ||
+    normalized === '/sw.js' ||
+    normalized === '/registersw.js' ||
+    normalized === '/manifest.webmanifest' ||
+    normalized === '/version.json'
+  ) {
+    return 'no-cache, no-store, must-revalidate';
+  }
+  if (normalized.startsWith('/assets/')) {
+    return 'public, max-age=31536000, immutable';
+  }
+  return 'public, max-age=3600';
+}
+
 export function createApp(options: CreateAppOptions): Hono {
   const config = loadConfig(options.config);
   const app = createCoreApp({
@@ -80,10 +98,12 @@ export function createApp(options: CreateAppOptions): Hono {
           const stat = await fsp.stat(candidate);
           if (stat.isFile()) {
             const bytes = await fsp.readFile(candidate);
+            const cacheControl = getStaticCacheControl(reqPath);
             return new Response(bytes, {
               status: 200,
               headers: {
                 'Content-Type': getMimeType(candidate),
+                'Cache-Control': cacheControl,
               },
             });
           }
@@ -98,6 +118,7 @@ export function createApp(options: CreateAppOptions): Hono {
           status: 200,
           headers: {
             'Content-Type': 'text/html; charset=utf-8',
+            'Cache-Control': 'no-cache, no-store, must-revalidate',
           },
         });
       }
