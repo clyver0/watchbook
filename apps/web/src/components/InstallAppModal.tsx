@@ -16,9 +16,12 @@ interface InstallAppModalProps {
   onClose: () => void;
 }
 
-const CONFIGURED_APK_URL = (
-  import.meta.env.VITE_APK_DOWNLOAD_URL as string | undefined
-)?.trim();
+const DEFAULT_APK_URL =
+  'https://github.com/clyver0/watchbook/releases/latest/download/watchbook-android.apk';
+
+const CONFIGURED_APK_URL =
+  (import.meta.env.VITE_APK_DOWNLOAD_URL as string | undefined)?.trim() ||
+  DEFAULT_APK_URL;
 
 export function InstallAppModal({ isOpen, onClose }: InstallAppModalProps) {
   const { isIos, isInstalled, canPromptPwa, promptInstall } = usePwaInstall();
