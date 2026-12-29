@@ -1,0 +1,28 @@
+# Never cache HTML, Service Worker, Web Manifest, or Build Version Manifest
+# Ensures PWA (iOS & Android), Desktop browsers, and Capacitor WebViews always see new deployments immediately.
+/
+  Cache-Control: no-cache, no-store, must-revalidate
+  Pragma: no-cache
+
+/index.html
+  Cache-Control: no-cache, no-store, must-revalidate
+  Pragma: no-cache
+
+/sw.js
+  Cache-Control: no-cache, no-store, must-revalidate
+  Pragma: no-cache
+
+/registerSW.js
+  Cache-Control: no-cache, no-store, must-revalidate
+  Pragma: no-cache
+
+/manifest.webmanifest
+  Cache-Control: no-cache, no-store, must-revalidate
+
+/version.json
+  Cache-Control: no-cache, no-store, must-revalidate
+  Pragma: no-cache
+
+# Vite content-hashed static assets can be cached aggressively forever
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable

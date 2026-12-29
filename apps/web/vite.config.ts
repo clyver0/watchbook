@@ -1,16 +1,57 @@
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
+function createBuildVersion(): { buildId: string; builtAt: string } {
+  const builtAt = new Date().toISOString();
+  const shortRandom = Math.random().toString(36).slice(2, 8);
+  const compactTs = builtAt.replace(/[-:T.Z]/g, '').slice(0, 14);
+  return {
+    buildId: `${compactTs}-${shortRandom}`,
+    builtAt,
+  };
+}
+
+function versionManifestPlugin(version: {
+  buildId: string;
+  builtAt: string;
+}): Plugin {
+  const payload = JSON.stringify(version, null, 2);
+
+  return {
+    name: 'watchbook-version-manifest',
+    configureServer(server) {
+      server.middlewares.use('/version.json', (_req, res) => {
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+        res.end(payload);
+      });
+    },
+    generateBundle() {
+      this.emitFile({
+        type: 'asset',
+        fileName: 'version.json',
+        source: payload,
+      });
+    },
+  };
+}
+
 export default defineConfig(({ mode }) => {
   const isCapacitor =
     mode === 'capacitor' || process.env.BUILD_TARGET === 'capacitor';
+  const buildVersion = createBuildVersion();
 
   return {
+    define: {
+      __APP_BUILD_ID__: JSON.stringify(buildVersion.buildId),
+      __APP_BUILT_AT__: JSON.stringify(buildVersion.builtAt),
+    },
     plugins: [
       react(),
       tailwindcss(),
+      versionManifestPlugin(buildVersion),
       ...(!isCapacitor
         ? [
             VitePWA({
@@ -53,11 +94,18 @@ export default defineConfig(({ mode }) => {
                 ],
               },
               workbox: {
+                skipWaiting: true,
+                clientsClaim: true,
+                cleanupOutdatedCaches: true,
                 globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'],
+                globIgnores: ['**/version.json', '**/_headers'],
                 navigateFallback: '/index.html',
+                navigateFallbackDenylist: [/^\/api\//, /^\/version\.json$/],
                 runtimeCaching: [
                   {
-                    urlPattern: ({ url }) => url.pathname.startsWith('/api/'),
+                    urlPattern: ({ url }) =>
+                      url.pathname.startsWith('/api/') ||
+                      url.pathname === '/version.json',
                     handler: 'NetworkOnly',
                   },
                 ],
