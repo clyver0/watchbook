@@ -994,11 +994,35 @@ export async function discoverMedia(
         )
       : [];
 
-    const [searchSettled, catalogSettled, tmdbSettled] = await Promise.all([
-      Promise.allSettled(searchTasks),
-      Promise.allSettled(catalogScanTasks),
-      Promise.allSettled(tmdbTasks),
-    ]);
+    // When the user ALSO typed a text query (e.g. q="elizabethtown" + people=["Kirsten Dunst"]),
+    // fetch candidates for `query` in parallel so titles outside Cinemeta's top-20 person cap
+    // are always included and prioritized for hydration!
+    const querySearchTask =
+      query.length > 0
+        ? searchMediaWithPeople({
+            query,
+            type: params.type,
+            httpFetch: params.httpFetch,
+            timeoutMs: params.timeoutMs,
+          })
+        : Promise.resolve<{
+            results: MediaSearchResult[];
+            people: PersonSuggestion[];
+          }>({ results: [], people: [] });
+
+    const [searchSettled, catalogSettled, tmdbSettled, querySettled] =
+      await Promise.all([
+        Promise.allSettled(searchTasks),
+        Promise.allSettled(catalogScanTasks),
+        Promise.allSettled(tmdbTasks),
+        Promise.allSettled([querySearchTask]),
+      ]);
+
+    const queryItems: MediaSearchResult[] = [];
+    if (querySettled[0]?.status === 'fulfilled') {
+      people = querySettled[0].value.people;
+      queryItems.push(...querySettled[0].value.results);
+    }
 
     // Track how many distinct selected people surfaced each candidate so
     // intersection titles (e.g. Nolan + Pattinson -> Tenet) hydrate first!
@@ -1025,6 +1049,10 @@ export async function discoverMedia(
         else moviePool.push(item);
       }
     };
+
+    // Prioritize query matches first so q + person (e.g. "elizabethtown" + "Kirsten Dunst")
+    // always hydrates the title matches before the general person filmography pool.
+    pushToTypePool(queryItems);
 
     for (const res of searchSettled) {
       if (res.status === 'fulfilled') {
@@ -1060,6 +1088,13 @@ export async function discoverMedia(
         : dedupeCatalogItems([...moviePool, ...seriesPool]);
 
     if (peopleFilters.length > 1) {
+      const queryKeySet = new Set(
+        queryItems.map((item) =>
+          item.externalIds.imdbId
+            ? `${item.mediaType}:${item.externalIds.imdbId}`
+            : `${item.mediaType}:${item.title.trim().toLowerCase()}:${item.year ?? ''}`,
+        ),
+      );
       rawCandidates.sort((a, b) => {
         const keyA = a.externalIds.imdbId
           ? `${a.mediaType}:${a.externalIds.imdbId}`
@@ -1067,6 +1102,9 @@ export async function discoverMedia(
         const keyB = b.externalIds.imdbId
           ? `${b.mediaType}:${b.externalIds.imdbId}`
           : `${b.mediaType}:${b.title.trim().toLowerCase()}:${b.year ?? ''}`;
+        const qDiff =
+          (queryKeySet.has(keyB) ? 1 : 0) - (queryKeySet.has(keyA) ? 1 : 0);
+        if (qDiff !== 0) return qDiff;
         return (personHitSets.get(keyB)?.size ?? 0) - (personHitSets.get(keyA)?.size ?? 0);
       });
     }

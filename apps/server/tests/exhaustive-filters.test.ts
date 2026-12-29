@@ -51,7 +51,7 @@ describe('1. Real-World Regression: Kirsten Dunst -> Drop Dead Gorgeous beyond i
       'The Power of the Dog',
       'Hidden Figures',
       'Little Women',
-      'Elizabethtown',
+      'Small Soldiers',
       'Mona Lisa Smile',
       'Drop Dead Gorgeous', // index 16
       'The Beguiled', // index 17
@@ -186,6 +186,54 @@ describe('1. Real-World Regression: Kirsten Dunst -> Drop Dead Gorgeous beyond i
 
     expect(res.items).toHaveLength(20);
     expect(res.items.map((i) => i.title)).toEqual(movieTitles);
+  });
+
+  it('discoverMedia(query="elizabethtown", people=["Kirsten Dunst"]) fetches query candidates in parallel so titles outside Cinemeta top-20 person cap are found', async () => {
+    const { mockFetch: baseFetch } = buildKirstenDunstMockFetch();
+    const mockFetch: HttpFetch = async (input, init) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.includes('/catalog/movie/top/search=elizabethtown.json')) {
+        return jsonResponse({
+          metas: [
+            {
+              id: 'tt0368709',
+              type: 'movie',
+              name: 'Elizabethtown',
+              releaseInfo: '2005',
+            },
+          ],
+        });
+      }
+      if (url.includes('/meta/movie/tt0368709.json')) {
+        return jsonResponse({
+          meta: {
+            id: 'tt0368709',
+            type: 'movie',
+            name: 'Elizabethtown',
+            releaseInfo: '2005',
+            genres: ['Comedy', 'Drama', 'Romance'],
+            imdbRating: '6.3',
+            runtime: '123 min',
+            director: ['Cameron Crowe'],
+            cast: ['Orlando Bloom', 'Kirsten Dunst', 'Susan Sarandon'],
+            country: 'United States',
+          },
+        });
+      }
+      return baseFetch(input, init);
+    };
+
+    const res = await discoverMedia({
+      query: 'elizabethtown',
+      type: 'all',
+      people: ['Kirsten Dunst'],
+      sort: 'popular',
+      page: 1,
+      httpFetch: mockFetch,
+      timeoutMs: 2000,
+    });
+
+    expect(res.items.map((i) => i.title)).toEqual(['Elizabethtown']);
   });
 
   it('searchMediaWithPeople(query="Kirsten Dunst", type="all") does NOT truncate Drop Dead Gorgeous at 20', async () => {
