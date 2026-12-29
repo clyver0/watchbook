@@ -368,11 +368,13 @@ describe('Web & Mobile Frontend Acceptance Flows', () => {
     window.dispatchEvent(new Event('load'));
     expect(registerMock).not.toHaveBeenCalled();
 
-    // Web platform: SW registers on load
+    // Web platform: SW registers on load with updateViaCache: 'none'
     nativeSpy.mockReturnValue(false);
     registerPwaServiceWorker();
     window.dispatchEvent(new Event('load'));
-    expect(registerMock).toHaveBeenCalledWith('/sw.js');
+    expect(registerMock).toHaveBeenCalledWith('/sw.js', {
+      updateViaCache: 'none',
+    });
   });
 
   it('completes auth registration, couple space onboarding, and invite code generation', async () => {
@@ -540,12 +542,30 @@ describe('Web & Mobile Frontend Acceptance Flows', () => {
 
     renderWatchbookApp();
 
+    // Unified Agenda view shows Up Next hero AND Watch Calendar together,
+    // and Primary Navigation has Schedule -> Library (Queue unified into Schedule).
+    await screen.findByRole('region', { name: 'Watch Calendar' });
+    const navButtons = Array.from(
+      screen.getByRole('navigation', { name: 'Primary Navigation' }).querySelectorAll('button'),
+    ).map((btn) => btn.textContent?.trim() ?? '');
+    expect(navButtons).toHaveLength(2);
+    expect(navButtons[0]).toMatch(/^Schedule \(/);
+    expect(navButtons[1]).toBe('Library');
+
     const hero = await screen.findByRole('region', { name: 'Up Next' });
     await waitFor(() => {
       expect(hero.textContent).toContain('Severance');
       expect(hero.textContent).toContain('Aired Today');
       expect(hero.textContent).toContain('Apple TV+');
     });
+
+    // Clicking a title in the schedule opens the full detail modal
+    fireEvent.click(screen.getAllByRole('button', { name: 'Inception' })[0]!);
+    const detailModal = await screen.findByRole('dialog', {
+      name: 'Inception details',
+    });
+    expect(detailModal.textContent).toContain('Max');
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
 
     // Bump series episode progress (+1 Ep -> S01E02)
     fireEvent.click(screen.getByRole('button', { name: '+1 Ep' }));
@@ -556,13 +576,13 @@ describe('Web & Mobile Frontend Acceptance Flows', () => {
     // 409 VERSION_CONFLICT recovery notice on stale reorder
     state.forceNextReorderConflict = true;
     fireEvent.click(
-      screen.getByRole('button', { name: 'Move Inception to top' }),
+      screen.getAllByRole('button', { name: 'Move Inception to top' })[0]!,
     );
     await screen.findByText("Updated with partner's latest change");
 
     // Reorder succeeds on retry -> Inception becomes Up Next #1
     fireEvent.click(
-      screen.getByRole('button', { name: 'Move Inception to top' }),
+      screen.getAllByRole('button', { name: 'Move Inception to top' })[0]!,
     );
     await waitFor(() => {
       expect(hero.textContent).toContain('Inception');
@@ -662,7 +682,7 @@ describe('Web & Mobile Frontend Acceptance Flows', () => {
 
     // Open Edit modal
     fireEvent.click(
-      screen.getByRole('button', { name: 'Edit Severance' }),
+      screen.getAllByRole('button', { name: 'Edit Severance' })[0]!,
     );
     const dialog = await screen.findByRole('dialog', {
       name: 'Edit Severance',
@@ -879,7 +899,7 @@ describe('Web & Mobile Frontend Acceptance Flows', () => {
     });
 
     fireEvent.click(
-      screen.getByRole('button', { name: 'Edit Severance' }),
+      screen.getAllByRole('button', { name: 'Edit Severance' })[0]!,
     );
     await screen.findByRole('dialog', { name: 'Edit Severance' });
     fireEvent.change(screen.getByLabelText('Notes'), {
@@ -893,7 +913,7 @@ describe('Web & Mobile Frontend Acceptance Flows', () => {
     });
 
     fireEvent.click(
-      screen.getByRole('button', { name: 'Move Arrival to top' }),
+      screen.getAllByRole('button', { name: 'Move Arrival to top' })[0]!,
     );
     await waitFor(() => {
       const currentHero = screen.getByRole('region', { name: 'Up Next' });

@@ -36,6 +36,7 @@ interface UpNextHeroProps {
   nextItemTitle?: string;
   isBusy: boolean;
   onComplete: (item: WatchItem) => void;
+  onOpenDetail?: (item: WatchItem) => void;
   onEdit: (item: WatchItem) => void;
   onQuickUpdateProgress: (
     item: WatchItem,
@@ -58,6 +59,7 @@ export function UpNextHero({
   nextItemTitle,
   isBusy,
   onComplete,
+  onOpenDetail,
   onEdit,
   onQuickUpdateProgress,
   onWatchEpisodeAndRotate,
@@ -206,15 +208,34 @@ export function UpNextHero({
     >
       <div className="grid grid-cols-[5.75rem_minmax(0,1fr)] sm:grid-cols-[9rem_minmax(0,1fr)] sm:grid-rows-[auto_auto_1fr] gap-x-3.5 gap-y-3.5 sm:gap-x-5 sm:gap-y-4 items-start">
         {/* Poster: sits alongside title on mobile, spans full card height on sm+ */}
-        <MediaPoster
-          src={item.posterUrl}
-          title={item.title}
-          mediaType={item.mediaType}
-          year={item.year}
-          size="lg"
-          decorative={false}
-          className="w-[5.75rem] sm:w-36 aspect-[2/3] rounded-xl shadow-lg sm:row-span-3"
-        />
+        {onOpenDetail ? (
+          <button
+            type="button"
+            onClick={() => onOpenDetail(item)}
+            aria-label={t('calendar.openDetailsHint', { title: item.title })}
+            className="w-[5.75rem] sm:w-36 aspect-[2/3] rounded-xl shadow-lg sm:row-span-3 overflow-hidden focus:outline-none focus:ring-2 focus:ring-amber-400/70 group cursor-pointer"
+          >
+            <MediaPoster
+              src={item.posterUrl}
+              title={item.title}
+              mediaType={item.mediaType}
+              year={item.year}
+              size="lg"
+              decorative={false}
+              className="w-full h-full group-hover:brightness-110 transition-[filter]"
+            />
+          </button>
+        ) : (
+          <MediaPoster
+            src={item.posterUrl}
+            title={item.title}
+            mediaType={item.mediaType}
+            year={item.year}
+            size="lg"
+            decorative={false}
+            className="w-[5.75rem] sm:w-36 aspect-[2/3] rounded-xl shadow-lg sm:row-span-3"
+          />
+        )}
 
         {/* Header: Badges + Title + Next Ep Subtitle */}
         <div className="min-w-0 space-y-2">
@@ -250,9 +271,19 @@ export function UpNextHero({
           </div>
 
           <div>
-            <h2 className="text-lg sm:text-2xl font-bold text-zinc-100 leading-tight break-words">
-              {item.title}
-            </h2>
+            {onOpenDetail ? (
+              <button
+                type="button"
+                onClick={() => onOpenDetail(item)}
+                className="text-left text-lg sm:text-2xl font-bold text-zinc-100 hover:text-amber-300 leading-tight break-words transition-colors cursor-pointer"
+              >
+                {item.title}
+              </button>
+            ) : (
+              <h2 className="text-lg sm:text-2xl font-bold text-zinc-100 leading-tight break-words">
+                {item.title}
+              </h2>
+            )}
             {nextEp?.title && (
               <p className="text-xs text-amber-300/90 mt-1 line-clamp-2">
                 {t('upnext.nextLatestEp', { title: nextEp.title })}

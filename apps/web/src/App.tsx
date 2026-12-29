@@ -6,7 +6,6 @@ import {
   Download,
   Film,
   HeartHandshake,
-  ListOrdered,
   Loader2,
   Plus,
   RefreshCw,
@@ -15,13 +14,15 @@ import {
   WifiOff,
   X,
 } from 'lucide-react';
-import type {
-  SchedulePrefs,
-  UpdateWatchItemRequest,
-  WatchItem,
+import {
+  DEFAULT_SCHEDULE_PREFS,
+  type SchedulePrefs,
+  type UpdateWatchItemRequest,
+  type WatchItem,
 } from '@watchbook/shared';
 import { useAuth } from './context/AuthContext';
 import { useI18n } from './context/I18nContext';
+import { useAppUpdate } from './hooks/useAppUpdate';
 import { useCoupleSync } from './hooks/useCoupleSync';
 import { usePwaInstall } from './hooks/usePwaInstall';
 import { useWatchlist } from './hooks/useWatchlist';
@@ -29,12 +30,12 @@ import { api } from './lib/api';
 import { AuthScreen } from './components/AuthScreen';
 import { OnboardingScreen } from './components/OnboardingScreen';
 import { UpNextHero } from './components/UpNextHero';
-import { QueueList } from './components/QueueList';
 import { DiscoverLibrary } from './components/DiscoverLibrary';
 import { ScheduleCalendar } from './components/ScheduleCalendar';
 import { WatchedDiary } from './components/WatchedDiary';
 import { SearchAddModal } from './components/SearchAddModal';
 import { EditItemModal } from './components/EditItemModal';
+import { WatchItemDetailModal } from './components/WatchItemDetailModal';
 import { PartnerModal } from './components/PartnerModal';
 import { SettingsModal } from './components/SettingsModal';
 import { InstallAppModal } from './components/InstallAppModal';
@@ -44,16 +45,21 @@ export function App() {
     useAuth();
   const { t } = useI18n();
 
-  const [activeTab, setActiveTab] = useState<
-    'queue' | 'discover' | 'calendar' | 'diary'
-  >('queue');
+  const [activeTab, setActiveTab] = useState<'agenda' | 'discover' | 'diary'>(
+    'agenda',
+  );
   const [searchOpen, setSearchOpen] = useState(false);
   const [partnerOpen, setPartnerOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [installOpen, setInstallOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<WatchItem | null>(null);
+  const [detailItemId, setDetailItemId] = useState<string | null>(null);
+  const [confirmDeleteItem, setConfirmDeleteItem] = useState<WatchItem | null>(
+    null,
+  );
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
   const pwa = usePwaInstall();
+  const appUpdate = useAppUpdate();
 
   const handleConflictNotice = useCallback((message: string) => {
     setSyncNotice(message);
@@ -188,7 +194,29 @@ export function App() {
     await refreshAuth();
   };
 
+  const handleRestoreSkippedEpisodes = async (itemId: string) => {
+    const base = activeTeam.schedulePrefs ?? DEFAULT_SCHEDULE_PREFS;
+    if (!base.skippedEpisodes || !base.skippedEpisodes[itemId]) return;
+    const nextSkipped = { ...base.skippedEpisodes };
+    delete nextSkipped[itemId];
+    await handleSaveSchedulePrefs({
+      ...base,
+      weeklyHours: { ...base.weeklyHours },
+      skippedEpisodes:
+        Object.keys(nextSkipped).length > 0 ? nextSkipped : undefined,
+    });
+  };
+
   const upNextItem = watchlist.activeItems[0];
+  const detailItem = detailItemId
+    ? (watchlist.items.find((i) => i.id === detailItemId) ?? null)
+    : null;
+  const detailQueueIndex = detailItem
+    ? watchlist.activeItems.findIndex((i) => i.id === detailItem.id)
+    : -1;
+  const detailSkippedEpisodes = detailItem
+    ? (activeTeam.schedulePrefs?.skippedEpisodes?.[detailItem.id] ?? [])
+    : [];
 
   return (
     <div className="min-h-dvh bg-[#0d0f14] text-zinc-100 pb-[calc(5.25rem+env(safe-area-inset-bottom))] sm:pb-12">
@@ -237,7 +265,7 @@ export function App() {
             </div>
           </div>
 
-          {/* Desktop Navigation & Actions */}
+          {/* Desktop Navigation & Actions (Unified Agenda + Library) */}
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <nav
               aria-label="Primary Navigation"
@@ -245,14 +273,14 @@ export function App() {
             >
               <button
                 type="button"
-                onClick={() => setActiveTab('queue')}
+                onClick={() => setActiveTab('agenda')}
                 className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                  activeTab === 'queue'
+                  activeTab === 'agenda'
                     ? 'bg-amber-500 text-zinc-950'
                     : 'text-zinc-400 hover:text-zinc-200'
                 }`}
               >
-                {t('nav.queue', { count: watchlist.activeItems.length })}
+                {t('nav.agendaCount', { count: watchlist.activeItems.length })}
               </button>
               <button
                 type="button"
@@ -264,17 +292,6 @@ export function App() {
                 }`}
               >
                 {t('nav.library')}
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveTab('calendar')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                  activeTab === 'calendar'
-                    ? 'bg-amber-500 text-zinc-950'
-                    : 'text-zinc-400 hover:text-zinc-200'
-                }`}
-              >
-                {t('nav.calendar')}
               </button>
             </nav>
 
@@ -324,6 +341,31 @@ export function App() {
       <main
         className={`${activeTab === 'discover' ? 'max-w-6xl' : 'max-w-4xl'} mx-auto px-3 sm:px-4 pt-4 sm:pt-6 space-y-5 sm:space-y-6 transition-[max-width] duration-200`}
       >
+        {/* App Update Banner */}
+        {appUpdate.updateAvailable && (
+          <div
+            role="status"
+            className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-200 text-sm"
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <RefreshCw
+                className={`w-4 h-4 text-emerald-400 shrink-0 ${appUpdate.isApplying ? 'animate-spin' : ''}`}
+              />
+              <span>{t('update.bannerText')}</span>
+            </div>
+            <button
+              type="button"
+              disabled={appUpdate.isApplying}
+              onClick={() => void appUpdate.applyUpdateNow(true)}
+              className="shrink-0 px-3.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-zinc-950 font-semibold text-xs cursor-pointer"
+            >
+              {appUpdate.isApplying
+                ? t('update.updating')
+                : t('update.bannerAction')}
+            </button>
+          </div>
+        )}
+
         {/* Non-blocking Conflict / Sync Banner */}
         {syncNotice && (
           <div
@@ -371,7 +413,7 @@ export function App() {
               {t('common.retry')}
             </button>
           </div>
-        ) : activeTab === 'queue' ? (
+        ) : activeTab === 'agenda' ? (
           <>
             <UpNextHero
               item={upNextItem}
@@ -379,6 +421,7 @@ export function App() {
               nextItemTitle={watchlist.activeItems[1]?.title}
               isBusy={isMutating}
               onComplete={handleComplete}
+              onOpenDetail={(item) => setDetailItemId(item.id)}
               onEdit={setEditingItem}
               onQuickUpdateProgress={handleQuickProgress}
               onWatchEpisodeAndRotate={(item, patch) => {
@@ -387,12 +430,18 @@ export function App() {
               onOpenSearch={() => setSearchOpen(true)}
             />
 
-            <QueueList
-              items={watchlist.activeItems}
+            <ScheduleCalendar
+              teamId={activeTeamId}
+              activeItems={watchlist.activeItems}
+              savedPrefs={activeTeam.schedulePrefs}
               isBusy={isMutating}
+              hideEmptyQueueCard
+              onSavePrefs={handleSaveSchedulePrefs}
               onMove={handleMove}
               onComplete={handleComplete}
-              onEdit={setEditingItem}
+              onQuickUpdateProgress={handleQuickProgress}
+              onOpenDetail={(item) => setDetailItemId(item.id)}
+              onEditItem={setEditingItem}
               onDelete={handleDelete}
             />
           </>
@@ -403,14 +452,6 @@ export function App() {
             existingItems={watchlist.items}
             onAdd={(payload) => watchlist.addItemMutation.mutateAsync(payload)}
             onRemove={(itemId) => watchlist.deleteItemMutation.mutateAsync(itemId)}
-          />
-        ) : activeTab === 'calendar' ? (
-          <ScheduleCalendar
-            teamId={activeTeamId}
-            activeItems={watchlist.activeItems}
-            savedPrefs={activeTeam.schedulePrefs}
-            onSavePrefs={handleSaveSchedulePrefs}
-            onEditItem={setEditingItem}
           />
         ) : (
           <WatchedDiary
@@ -423,25 +464,23 @@ export function App() {
         )}
       </main>
 
-      {/* Mobile Bottom Navigation */}
+      {/* Mobile Bottom Navigation (Unified Agenda + Library + Add) */}
       <nav
         aria-label="Mobile Navigation"
-        className="sm:hidden fixed bottom-0 inset-x-0 z-30 bg-[#12151d]/95 backdrop-blur-md border-t border-zinc-800/90 px-2 pt-1.5 grid grid-cols-4 items-center gap-1"
+        className="sm:hidden fixed bottom-0 inset-x-0 z-30 bg-[#12151d]/95 backdrop-blur-md border-t border-zinc-800/90 px-2 pt-1.5 grid grid-cols-3 items-center gap-1.5"
         style={{ paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom))' }}
       >
         <button
           type="button"
-          onClick={() => setActiveTab('queue')}
+          onClick={() => setActiveTab('agenda')}
           className={`min-h-12 flex flex-col items-center justify-center gap-0.5 px-1 py-1 rounded-xl text-[11px] font-medium transition-colors ${
-            activeTab === 'queue'
+            activeTab === 'agenda'
               ? 'text-amber-400 bg-amber-500/10'
               : 'text-zinc-400 active:bg-zinc-800/60'
           }`}
         >
-          <ListOrdered className="w-5 h-5 shrink-0" />
-          <span className="truncate max-w-full">
-            {t('nav.queue', { count: watchlist.activeItems.length })}
-          </span>
+          <CalendarDays className="w-5 h-5 shrink-0" />
+          <span className="truncate max-w-full">{t('nav.agenda')}</span>
         </button>
 
         <button
@@ -465,19 +504,6 @@ export function App() {
           <Plus className="w-4 h-4 shrink-0" />
           <span className="truncate">{t('nav.add')}</span>
         </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab('calendar')}
-          className={`min-h-12 flex flex-col items-center justify-center gap-0.5 px-1 py-1 rounded-xl text-[11px] font-medium transition-colors ${
-            activeTab === 'calendar'
-              ? 'text-amber-400 bg-amber-500/10'
-              : 'text-zinc-400 active:bg-zinc-800/60'
-          }`}
-        >
-          <CalendarDays className="w-5 h-5 shrink-0" />
-          <span className="truncate max-w-full">{t('nav.calendar')}</span>
-        </button>
       </nav>
 
       {/* Modals */}
@@ -490,6 +516,92 @@ export function App() {
         onAdd={(payload) => watchlist.addItemMutation.mutateAsync(payload)}
         onRemove={(itemId) => watchlist.deleteItemMutation.mutateAsync(itemId)}
       />
+
+      <WatchItemDetailModal
+        item={detailItem}
+        queueIndex={detailQueueIndex}
+        skippedEpisodes={detailSkippedEpisodes}
+        isBusy={isMutating}
+        onClose={() => setDetailItemId(null)}
+        onMoveToTop={(item) => handleMove(item.id, 0)}
+        onComplete={handleComplete}
+        onQuickUpdateProgress={handleQuickProgress}
+        onEdit={setEditingItem}
+        onRequestDelete={(item) => setConfirmDeleteItem(item)}
+        onRestoreSkippedEpisodes={(itemId) => {
+          void handleRestoreSkippedEpisodes(itemId);
+        }}
+      />
+
+      {confirmDeleteItem && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={
+            confirmDeleteItem.mediaType === 'series'
+              ? t('calendar.confirmDeleteSeriesTitle')
+              : t('calendar.confirmDeleteMovieTitle', {
+                  title: confirmDeleteItem.title,
+                })
+          }
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setConfirmDeleteItem(null);
+          }}
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+        >
+          <div className="w-full sm:max-w-md bg-[#161922] border-t sm:border border-zinc-800 rounded-t-3xl sm:rounded-2xl shadow-2xl p-5 space-y-4">
+            <div className="flex items-start gap-3">
+              {confirmDeleteItem.mediaType === 'series' && (
+                <div className="w-10 h-10 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-400 flex items-center justify-center shrink-0">
+                  <AlertTriangle className="w-5 h-5" />
+                </div>
+              )}
+              <div className="space-y-1">
+                <h3 className="text-base font-semibold text-zinc-100">
+                  {confirmDeleteItem.mediaType === 'series'
+                    ? t('calendar.confirmDeleteSeriesTitle')
+                    : t('calendar.confirmDeleteMovieTitle', {
+                        title: confirmDeleteItem.title,
+                      })}
+                </h3>
+                <p className="text-xs text-zinc-400 leading-relaxed">
+                  {confirmDeleteItem.mediaType === 'series'
+                    ? t('calendar.confirmDeleteSeriesDesc', {
+                        title: confirmDeleteItem.title,
+                      })
+                    : t('calendar.confirmDeleteMovieDesc', {
+                        title: confirmDeleteItem.title,
+                      })}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setConfirmDeleteItem(null)}
+                className="min-h-9 px-4 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-medium text-zinc-200 cursor-pointer"
+              >
+                {t('common.cancel')}
+              </button>
+              <button
+                type="button"
+                disabled={isMutating}
+                onClick={() => {
+                  const target = confirmDeleteItem;
+                  setConfirmDeleteItem(null);
+                  handleDelete(target);
+                }}
+                className="min-h-9 px-4 py-2 rounded-xl bg-rose-500 hover:bg-rose-400 text-zinc-950 font-semibold text-xs cursor-pointer"
+              >
+                {confirmDeleteItem.mediaType === 'series'
+                  ? t('calendar.confirmDeleteSeriesBtn')
+                  : t('calendar.confirmDeleteBtn')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <EditItemModal
         item={editingItem}
@@ -507,6 +619,12 @@ export function App() {
         isOpen={settingsOpen}
         isRefreshingDaily={sync.isRefreshingDaily}
         completedCount={watchlist.completedItems.length}
+        appBuildId={appUpdate.currentBuildId}
+        appUpdateAvailable={appUpdate.updateAvailable}
+        appUpdateStatus={appUpdate.manualStatus}
+        isApplyingAppUpdate={appUpdate.isApplying}
+        onCheckAppUpdate={() => appUpdate.checkNow()}
+        onApplyAppUpdate={() => appUpdate.applyUpdateNow(true)}
         onClose={() => setSettingsOpen(false)}
         onOpenDiary={() => setActiveTab('diary')}
         onManualRefresh={() => sync.triggerDailyRefresh(true)}

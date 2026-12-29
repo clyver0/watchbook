@@ -5,7 +5,6 @@ import {
   Languages,
   Lock,
   Mail,
-  Server,
   Sparkles,
   User,
 } from 'lucide-react';
@@ -19,9 +18,6 @@ export function AuthScreen() {
   const {
     login,
     register,
-    apiBaseUrlOverride,
-    resolvedApiBaseUrl,
-    setApiBaseUrlOverride,
   } = useAuth();
 
   const [mode, setMode] = useState<'login' | 'register'>('login');
@@ -31,9 +27,6 @@ export function AuthScreen() {
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  const [showServerConfig, setShowServerConfig] = useState(false);
-  const [serverUrlInput, setServerUrlInput] = useState(apiBaseUrlOverride);
-  const [serverSavedMsg, setServerSavedMsg] = useState<string | null>(null);
   const [installOpen, setInstallOpen] = useState(false);
   const pwa = usePwaInstall();
   const { t, language, setPreference } = useI18n();
@@ -57,12 +50,6 @@ export function AuthScreen() {
     } finally {
       setSubmitting(false);
     }
-  };
-
-  const handleSaveServerUrl = async () => {
-    await setApiBaseUrlOverride(serverUrlInput);
-    setServerSavedMsg(t('auth.serverUpdated'));
-    setTimeout(() => setServerSavedMsg(null), 2500);
   };
 
   return (
@@ -224,60 +211,18 @@ export function AuthScreen() {
           </form>
         </div>
 
-        <div className="text-center space-y-3">
-          {!pwa.isNative && (
-            <div>
-              <button
-                type="button"
-                onClick={() => setInstallOpen(true)}
-                className="min-h-10 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-xs font-semibold text-amber-300 transition-colors cursor-pointer"
-              >
-                <Download className="w-3.5 h-3.5 shrink-0" />
-                {t('auth.installAppCta')}
-              </button>
-            </div>
-          )}
-
-          <button
-            type="button"
-            onClick={() => setShowServerConfig((s) => !s)}
-            className="min-h-9 max-w-full inline-flex flex-wrap items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs text-zinc-400 hover:text-amber-400 transition-colors break-all cursor-pointer"
-          >
-            <Server className="w-3.5 h-3.5 shrink-0" />
-            <span>{t('auth.serverConnection', { url: resolvedApiBaseUrl })}</span>
-          </button>
-
-          {showServerConfig && (
-            <div className="bg-[#161922] border border-zinc-800/80 rounded-xl p-4 text-left space-y-2.5">
-              <label
-                htmlFor="auth-server-url"
-                className="block text-xs font-medium text-zinc-300"
-              >
-                {t('auth.customServerLabel')}
-              </label>
-              <div className="flex gap-2">
-                <input
-                  id="auth-server-url"
-                  type="url"
-                  value={serverUrlInput}
-                  onChange={(e) => setServerUrlInput(e.target.value)}
-                  placeholder="http://192.168.1.50:3001"
-                  className="flex-1 min-w-0 min-h-10 px-3 py-2 bg-[#0d0f14] border border-zinc-800 rounded-lg text-base sm:text-xs text-zinc-100 placeholder:text-zinc-600 focus:outline-none focus:border-amber-500/70"
-                />
-                <button
-                  type="button"
-                  onClick={() => void handleSaveServerUrl()}
-                  className="shrink-0 min-h-10 px-3.5 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs font-medium text-zinc-100 cursor-pointer"
-                >
-                  {t('common.save')}
-                </button>
-              </div>
-              {serverSavedMsg && (
-                <p className="text-xs text-emerald-400">{serverSavedMsg}</p>
-              )}
-            </div>
-          )}
-        </div>
+        {!pwa.isNative && (
+          <div className="text-center">
+            <button
+              type="button"
+              onClick={() => setInstallOpen(true)}
+              className="min-h-10 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-xs font-semibold text-amber-300 transition-colors cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5 shrink-0" />
+              {t('auth.installAppCta')}
+            </button>
+          </div>
+        )}
       </div>
 
       <InstallAppModal
