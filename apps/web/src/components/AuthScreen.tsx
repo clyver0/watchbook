@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import {
   Download,
   Film,
+  Languages,
   Lock,
   Mail,
   Server,
@@ -9,6 +10,7 @@ import {
   User,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useI18n } from '../context/I18nContext';
 import { usePwaInstall } from '../hooks/usePwaInstall';
 import { ApiError } from '../lib/api';
 import { InstallAppModal } from './InstallAppModal';
@@ -34,6 +36,7 @@ export function AuthScreen() {
   const [serverSavedMsg, setServerSavedMsg] = useState<string | null>(null);
   const [installOpen, setInstallOpen] = useState(false);
   const pwa = usePwaInstall();
+  const { t, language, setPreference } = useI18n();
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -49,7 +52,7 @@ export function AuthScreen() {
       if (err instanceof ApiError) {
         setError(err.message);
       } else {
-        setError('Unable to reach server. Check your connection or Server URL.');
+        setError(t('auth.unreachable'));
       }
     } finally {
       setSubmitting(false);
@@ -58,7 +61,7 @@ export function AuthScreen() {
 
   const handleSaveServerUrl = async () => {
     await setApiBaseUrlOverride(serverUrlInput);
-    setServerSavedMsg('Server URL updated');
+    setServerSavedMsg(t('auth.serverUpdated'));
     setTimeout(() => setServerSavedMsg(null), 2500);
   };
 
@@ -72,9 +75,19 @@ export function AuthScreen() {
           <h1 className="text-3xl font-bold tracking-tight text-zinc-100">
             Watchbook
           </h1>
-          <p className="text-sm text-zinc-400">
-            Your shared couple watchlist, episode tracker &amp; cinema diary.
-          </p>
+          <p className="text-sm text-zinc-400">{t('auth.tagline')}</p>
+          <div className="pt-1 flex justify-center">
+            <button
+              type="button"
+              onClick={() =>
+                void setPreference(language === 'pt-BR' ? 'en' : 'pt-BR')
+              }
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#161922] border border-zinc-800 text-[11px] font-medium text-zinc-300 hover:border-amber-500/40 hover:text-amber-300 transition-colors cursor-pointer"
+            >
+              <Languages className="w-3.5 h-3.5 text-amber-400" />
+              {language === 'pt-BR' ? 'PT-BR · Switch to English' : 'EN · Mudar para Português'}
+            </button>
+          </div>
         </div>
 
         <div className="bg-[#161922] border border-zinc-800/80 rounded-2xl p-6 shadow-2xl">
@@ -91,7 +104,7 @@ export function AuthScreen() {
                   : 'text-zinc-400 hover:text-zinc-200'
               }`}
             >
-              Sign In
+              {t('auth.signIn')}
             </button>
             <button
               type="button"
@@ -105,7 +118,7 @@ export function AuthScreen() {
                   : 'text-zinc-400 hover:text-zinc-200'
               }`}
             >
-              Create Account
+              {t('auth.createAccount')}
             </button>
           </div>
 
@@ -116,7 +129,7 @@ export function AuthScreen() {
                   htmlFor="auth-display-name"
                   className="block text-xs font-medium text-zinc-300"
                 >
-                  Display Name
+                  {t('auth.displayName')}
                 </label>
                 <div className="relative">
                   <User className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -126,7 +139,7 @@ export function AuthScreen() {
                     required
                     value={displayName}
                     onChange={(e) => setDisplayName(e.target.value)}
-                    placeholder="Alex"
+                    placeholder={t('auth.displayNamePlaceholder')}
                     className="w-full pl-10 pr-3.5 py-2.5 bg-[#0d0f14] border border-zinc-800 rounded-xl text-sm text-zinc-100 placeholder:text-zinc-600 focus:outline-none focus:border-amber-500/70"
                   />
                 </div>
@@ -138,7 +151,7 @@ export function AuthScreen() {
                 htmlFor="auth-email"
                 className="block text-xs font-medium text-zinc-300"
               >
-                Email
+                {t('auth.email')}
               </label>
               <div className="relative">
                 <Mail className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -148,7 +161,7 @@ export function AuthScreen() {
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="you@example.com"
+                  placeholder={t('auth.emailPlaceholder')}
                   className="w-full pl-10 pr-3.5 py-2.5 bg-[#0d0f14] border border-zinc-800 rounded-xl text-sm text-zinc-100 placeholder:text-zinc-600 focus:outline-none focus:border-amber-500/70"
                 />
               </div>
@@ -159,7 +172,7 @@ export function AuthScreen() {
                 htmlFor="auth-password"
                 className="block text-xs font-medium text-zinc-300"
               >
-                Password
+                {t('auth.password')}
               </label>
               <div className="relative">
                 <Lock className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -170,7 +183,11 @@ export function AuthScreen() {
                   minLength={mode === 'register' ? 6 : 1}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder={mode === 'register' ? 'At least 6 characters' : '••••••••'}
+                  placeholder={
+                    mode === 'register'
+                      ? t('auth.passwordMinHint')
+                      : '••••••••'
+                  }
                   className="w-full pl-10 pr-3.5 py-2.5 bg-[#0d0f14] border border-zinc-800 rounded-xl text-sm text-zinc-100 placeholder:text-zinc-600 focus:outline-none focus:border-amber-500/70"
                 />
               </div>
@@ -192,10 +209,10 @@ export function AuthScreen() {
             >
               <Sparkles className="w-4 h-4" />
               {submitting
-                ? 'Please wait...'
+                ? t('auth.pleaseWait')
                 : mode === 'login'
-                  ? 'Sign In to Watchbook'
-                  : 'Create Account'}
+                  ? t('auth.signInSubmit')
+                  : t('auth.createSubmit')}
             </button>
           </form>
         </div>
@@ -209,7 +226,7 @@ export function AuthScreen() {
                 className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-xs font-semibold text-amber-300 transition-colors cursor-pointer"
               >
                 <Download className="w-3.5 h-3.5" />
-                Install App / Download Android APK
+                {t('auth.installAppCta')}
               </button>
             </div>
           )}
@@ -220,7 +237,7 @@ export function AuthScreen() {
             className="inline-flex items-center gap-1.5 text-xs text-zinc-400 hover:text-amber-400 transition-colors"
           >
             <Server className="w-3.5 h-3.5" />
-            Server Connection ({resolvedApiBaseUrl})
+            {t('auth.serverConnection', { url: resolvedApiBaseUrl })}
           </button>
 
           {showServerConfig && (
@@ -229,7 +246,7 @@ export function AuthScreen() {
                 htmlFor="auth-server-url"
                 className="block text-xs font-medium text-zinc-300"
               >
-                Custom Backend URL (for mobile / LAN / self-hosted)
+                {t('auth.customServerLabel')}
               </label>
               <div className="flex gap-2">
                 <input
@@ -245,7 +262,7 @@ export function AuthScreen() {
                   onClick={() => void handleSaveServerUrl()}
                   className="px-3 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs font-medium text-zinc-100"
                 >
-                  Save
+                  {t('common.save')}
                 </button>
               </div>
               {serverSavedMsg && (

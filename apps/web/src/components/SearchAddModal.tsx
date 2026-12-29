@@ -18,6 +18,7 @@ import {
   type MediaSearchType,
   type MediaType,
 } from '@watchbook/shared';
+import { useI18n } from '../context/I18nContext';
 import { ApiError, api } from '../lib/api';
 import { MediaPoster } from './MediaPoster';
 
@@ -58,6 +59,7 @@ export function SearchAddModal({
   onClose,
   onAdd,
 }: SearchAddModalProps) {
+  const { t } = useI18n();
   const [query, setQuery] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
   const [searchType, setSearchType] = useState<MediaSearchType>('all');
@@ -240,7 +242,7 @@ export function SearchAddModal({
                 <Sparkles className="w-3.5 h-3.5" />
               </div>
               <h2 className="text-base font-semibold text-zinc-100">
-                Add to Watch Queue
+                {t('search.title')}
               </h2>
             </div>
             <div className="flex items-center gap-2">
@@ -273,7 +275,7 @@ export function SearchAddModal({
                 autoFocus
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Type a movie or series name (e.g. Harry Potter, Severance)..."
+                placeholder={t('search.placeholder')}
                 className="w-full pl-10 pr-10 py-3 bg-[#0c0e14] border border-zinc-800 rounded-xl text-sm text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-amber-500/70 focus:ring-2 focus:ring-amber-500/15 transition-all"
               />
               {query && (
@@ -294,8 +296,14 @@ export function SearchAddModal({
                 aria-label="Filter media type"
                 className="inline-flex p-1 bg-[#0c0e14] rounded-xl border border-zinc-800/90"
               >
-                {FILTER_TABS.map(({ id, label, icon: Icon }) => {
+                {FILTER_TABS.map(({ id, icon: Icon }) => {
                   const active = searchType === id;
+                  const tabLabel =
+                    id === 'all'
+                      ? t('common.all')
+                      : id === 'series'
+                        ? t('common.series')
+                        : t('common.movies');
                   return (
                     <button
                       key={id}
@@ -310,7 +318,7 @@ export function SearchAddModal({
                       }`}
                     >
                       <Icon className="w-3.5 h-3.5" />
-                      {label}
+                      {tabLabel}
                     </button>
                   );
                 })}
@@ -319,8 +327,9 @@ export function SearchAddModal({
               <div className="flex items-center gap-3">
                 {hasSearched && !isSearching && results.length > 0 && (
                   <span className="text-[11px] text-zinc-500">
-                    {results.length}{' '}
-                    {results.length === 1 ? 'result' : 'results'}
+                    {results.length === 1
+                      ? t('search.resultsOne')
+                      : t('search.resultsMany', { count: results.length })}
                   </span>
                 )}
                 <button
@@ -328,7 +337,9 @@ export function SearchAddModal({
                   onClick={handleToggleManual}
                   className="text-xs text-amber-400/90 hover:text-amber-300 underline underline-offset-2 cursor-pointer"
                 >
-                  {showManual ? 'Hide manual entry' : 'Add manually'}
+                  {showManual
+                    ? t('search.hideManual')
+                    : t('search.addManually')}
                 </button>
               </div>
             </div>
@@ -352,7 +363,7 @@ export function SearchAddModal({
               className="p-4 rounded-xl bg-[#0c0e14] border border-zinc-800 space-y-3"
             >
               <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
-                Custom Entry
+                {t('search.customEntry')}
               </h3>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                 <input
@@ -360,7 +371,7 @@ export function SearchAddModal({
                   required
                   value={manualTitle}
                   onChange={(e) => setManualTitle(e.target.value)}
-                  placeholder="Title"
+                  placeholder={t('search.titlePlaceholder')}
                   className="sm:col-span-2 px-3 py-2 bg-[#161922] border border-zinc-800 rounded-lg text-sm text-zinc-100"
                 />
                 <select
@@ -368,8 +379,8 @@ export function SearchAddModal({
                   onChange={(e) => setManualType(e.target.value as MediaType)}
                   className="px-3 py-2 bg-[#161922] border border-zinc-800 rounded-lg text-sm text-zinc-100"
                 >
-                  <option value="movie">Movie</option>
-                  <option value="series">Series</option>
+                  <option value="movie">{t('common.movie')}</option>
+                  <option value="series">{t('common.series')}</option>
                 </select>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
@@ -379,14 +390,14 @@ export function SearchAddModal({
                   max={2100}
                   value={manualYear}
                   onChange={(e) => setManualYear(e.target.value)}
-                  placeholder="Year (optional)"
+                  placeholder={t('search.yearOptional')}
                   className="px-3 py-2 bg-[#161922] border border-zinc-800 rounded-lg text-sm text-zinc-100"
                 />
                 <input
                   type="text"
                   value={manualNotes}
                   onChange={(e) => setManualNotes(e.target.value)}
-                  placeholder="Notes (optional)"
+                  placeholder={t('search.notesOptional')}
                   className="sm:col-span-2 px-3 py-2 bg-[#161922] border border-zinc-800 rounded-lg text-sm text-zinc-100"
                 />
               </div>
@@ -395,7 +406,9 @@ export function SearchAddModal({
                 disabled={addingKey === 'manual'}
                 className="px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-zinc-950 font-semibold text-xs cursor-pointer"
               >
-                {addingKey === 'manual' ? 'Adding...' : 'Add Custom Item'}
+                {addingKey === 'manual'
+                  ? t('search.adding')
+                  : t('search.addCustomItem')}
               </button>
             </form>
           )}
@@ -405,11 +418,10 @@ export function SearchAddModal({
             <div className="py-6 text-center space-y-4">
               <div className="space-y-1">
                 <p className="text-sm font-medium text-zinc-300">
-                  Start typing to see instant suggestions
+                  {t('search.idleTitle')}
                 </p>
                 <p className="text-xs text-zinc-500">
-                  Filter by All, Series, or Movies anytime — results update
-                  automatically.
+                  {t('search.idleDesc')}
                 </p>
               </div>
               <div className="flex flex-wrap items-center justify-center gap-2 max-w-md mx-auto">
@@ -432,8 +444,7 @@ export function SearchAddModal({
             trimmedQuery.length < MIN_LIVE_QUERY_LENGTH &&
             !debouncedQuery && (
               <p className="py-6 text-center text-xs text-zinc-500">
-                Keep typing or press Enter to search for &ldquo;{trimmedQuery}
-                &rdquo;...
+                {t('search.keepTyping', { query: trimmedQuery })}
               </p>
             )}
 
@@ -463,8 +474,7 @@ export function SearchAddModal({
           {!isSearching && hasSearched && results.length === 0 && (
             <div className="py-8 text-center space-y-3">
               <p className="text-sm text-zinc-400">
-                No {searchType === 'all' ? 'titles' : searchType} found for
-                &ldquo;{debouncedQuery}&rdquo;.
+                {t('search.noResults', { query: debouncedQuery })}
               </p>
               <button
                 type="button"
@@ -472,7 +482,7 @@ export function SearchAddModal({
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-medium text-amber-300 border border-zinc-700 cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
-                Add &ldquo;{debouncedQuery}&rdquo; manually
+                {t('search.addManuallyCta', { query: debouncedQuery })}
               </button>
             </div>
           )}
@@ -520,7 +530,9 @@ export function SearchAddModal({
                               : 'bg-amber-500/15 text-amber-300 border border-amber-500/25'
                           }`}
                         >
-                          {r.mediaType === 'series' ? 'Series' : 'Movie'}
+                          {r.mediaType === 'series'
+                            ? t('common.series')
+                            : t('common.movie')}
                         </span>
                       </div>
                       {r.overview && (
@@ -542,16 +554,16 @@ export function SearchAddModal({
                     >
                       {isAdded ? (
                         <>
-                          <Check className="w-3.5 h-3.5" /> Added
+                          <Check className="w-3.5 h-3.5" /> {t('search.added')}
                         </>
                       ) : isAdding ? (
                         <>
                           <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                          Adding
+                          {t('search.adding')}
                         </>
                       ) : (
                         <>
-                          <Plus className="w-3.5 h-3.5" /> Add
+                          <Plus className="w-3.5 h-3.5" /> {t('nav.add')}
                         </>
                       )}
                     </button>

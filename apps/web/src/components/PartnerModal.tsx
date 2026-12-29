@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Check, Copy, HeartHandshake, Ticket, Users, X } from 'lucide-react';
 import type { TeamInvite } from '@watchbook/shared';
 import { useAuth } from '../context/AuthContext';
+import { useI18n } from '../context/I18nContext';
 import { ApiError, api } from '../lib/api';
 
 interface PartnerModalProps {
@@ -11,6 +12,7 @@ interface PartnerModalProps {
 
 export function PartnerModal({ isOpen, onClose }: PartnerModalProps) {
   const { activeTeam, teams, selectTeam, acceptInvite, createTeam } = useAuth();
+  const { t } = useI18n();
   const [invite, setInvite] = useState<TeamInvite | null>(null);
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -118,7 +120,8 @@ export function PartnerModal({ isOpen, onClose }: PartnerModalProps) {
           {/* Members */}
           <div className="space-y-2">
             <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400 flex items-center gap-1.5">
-              <Users className="w-3.5 h-3.5" /> Members ({activeTeam.members.length})
+              <Users className="w-3.5 h-3.5" />{' '}
+              {t('partner.members', { count: activeTeam.members.length })}
             </h3>
             <ul className="space-y-2">
               {activeTeam.members.map((m) => (
@@ -144,11 +147,10 @@ export function PartnerModal({ isOpen, onClose }: PartnerModalProps) {
           <div className="p-4 rounded-xl bg-[#0d0f14] border border-amber-500/20 space-y-3">
             <div>
               <h3 className="text-sm font-semibold text-zinc-100">
-                Invite Your Partner
+                {t('partner.inviteTitle')}
               </h3>
               <p className="text-xs text-zinc-400 mt-0.5">
-                Generate a single-use code your partner can enter to sync with
-                this watchlist.
+                {t('partner.inviteDesc')}
               </p>
             </div>
 
@@ -164,11 +166,12 @@ export function PartnerModal({ isOpen, onClose }: PartnerModalProps) {
                 >
                   {copied ? (
                     <>
-                      <Check className="w-4 h-4 text-emerald-400" /> Copied
+                      <Check className="w-4 h-4 text-emerald-400" />{' '}
+                      {t('common.copied')}
                     </>
                   ) : (
                     <>
-                      <Copy className="w-4 h-4" /> Copy
+                      <Copy className="w-4 h-4" /> {t('common.copy')}
                     </>
                   )}
                 </button>
@@ -181,7 +184,7 @@ export function PartnerModal({ isOpen, onClose }: PartnerModalProps) {
                 className="w-full py-2.5 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-zinc-950 font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer"
               >
                 <Ticket className="w-4 h-4" />
-                {busy ? 'Generating...' : 'Generate Invite Code'}
+                {busy ? t('partner.generating') : t('partner.generateCode')}
               </button>
             )}
           </div>
@@ -190,7 +193,7 @@ export function PartnerModal({ isOpen, onClose }: PartnerModalProps) {
           {teams.length > 1 && (
             <div className="space-y-2">
               <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
-                Switch Couple Space
+                {t('partner.switchSpace')}
               </h3>
               <div className="flex flex-wrap gap-2">
                 {teams.map((t) => (
@@ -220,7 +223,7 @@ export function PartnerModal({ isOpen, onClose }: PartnerModalProps) {
               htmlFor="partner-join-code"
               className="block text-xs font-medium text-zinc-400"
             >
-              Join Another Space with Invite Code
+              {t('partner.joinAnother')}
             </label>
             <div className="flex gap-2">
               <input
@@ -228,7 +231,7 @@ export function PartnerModal({ isOpen, onClose }: PartnerModalProps) {
                 type="text"
                 value={joinCode}
                 onChange={(e) => setJoinCode(e.target.value)}
-                placeholder="Paste invite code"
+                placeholder={t('partner.pasteCode')}
                 className="flex-1 px-3 py-2 bg-[#0d0f14] border border-zinc-800 rounded-xl text-xs font-mono uppercase text-zinc-100 placeholder:normal-case placeholder:font-sans"
               />
               <button
@@ -236,7 +239,7 @@ export function PartnerModal({ isOpen, onClose }: PartnerModalProps) {
                 disabled={busy || !joinCode.trim()}
                 className="px-3.5 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 disabled:opacity-50 text-xs font-medium text-zinc-100"
               >
-                Join
+                {t('common.join')}
               </button>
             </div>
           </form>
@@ -247,7 +250,7 @@ export function PartnerModal({ isOpen, onClose }: PartnerModalProps) {
               htmlFor="partner-create-space"
               className="block text-xs font-medium text-zinc-400"
             >
-              Or Create a New Space
+              {t('partner.orCreate')}
             </label>
             <div className="flex gap-2">
               <input
@@ -255,7 +258,7 @@ export function PartnerModal({ isOpen, onClose }: PartnerModalProps) {
                 type="text"
                 value={newSpaceName}
                 onChange={(e) => setNewSpaceName(e.target.value)}
-                placeholder="New space name"
+                placeholder={t('partner.newSpacePlaceholder')}
                 className="flex-1 px-3 py-2 bg-[#0d0f14] border border-zinc-800 rounded-xl text-xs text-zinc-100"
               />
               <button
@@ -263,7 +266,7 @@ export function PartnerModal({ isOpen, onClose }: PartnerModalProps) {
                 disabled={busy || !newSpaceName.trim()}
                 className="px-3.5 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 disabled:opacity-50 text-xs font-medium text-zinc-100"
               >
-                Create
+                {t('common.create')}
               </button>
             </div>
           </form>

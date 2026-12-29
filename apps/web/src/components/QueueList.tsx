@@ -14,6 +14,7 @@ import {
 } from '@dnd-kit/sortable';
 import { ListOrdered } from 'lucide-react';
 import type { WatchItem } from '@watchbook/shared';
+import { useI18n } from '../context/I18nContext';
 import { SortableQueueItem } from './SortableQueueItem';
 
 interface QueueListProps {
@@ -33,6 +34,7 @@ export function QueueList({
   onEdit,
   onDelete,
 }: QueueListProps) {
+  const { t } = useI18n();
   const sensors = useSensors(
     useSensor(PointerSensor, {
       activationConstraint: { distance: 6 },
@@ -62,12 +64,10 @@ export function QueueList({
         <div className="flex items-center gap-2">
           <ListOrdered className="w-4 h-4 text-amber-400" />
           <h2 className="text-base font-semibold text-zinc-100">
-            Watch Queue ({items.length})
+            {t('queue.title', { count: items.length })}
           </h2>
         </div>
-        <span className="text-xs text-zinc-500">
-          Drag handle or arrows to reorder
-        </span>
+        <span className="text-xs text-zinc-500">{t('queue.reorderHint')}</span>
       </div>
 
       <DndContext

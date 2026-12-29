@@ -20,6 +20,7 @@ import {
   type UpdateWatchItemRequest,
   type WatchItem,
 } from '@watchbook/shared';
+import { useI18n } from '../context/I18nContext';
 import {
   dedupeProviders,
   formatEpisodeCode,
@@ -62,6 +63,8 @@ export function UpNextHero({
   onWatchEpisodeAndRotate,
   onOpenSearch,
 }: UpNextHeroProps) {
+  const { t, language } = useI18n();
+
   if (!item) {
     return (
       <section className="rounded-2xl bg-gradient-to-br from-[#161922] to-[#12151d] border border-zinc-800/80 p-8 text-center space-y-4">
@@ -70,11 +73,10 @@ export function UpNextHero({
         </div>
         <div className="space-y-1">
           <h2 className="text-lg font-semibold text-zinc-100">
-            Your Queue is Empty
+            {t('upnext.emptyTitle')}
           </h2>
           <p className="text-sm text-zinc-400 max-w-md mx-auto">
-            Search for a movie or series to pick what you&apos;re watching next
-            together.
+            {t('upnext.emptyDesc')}
           </p>
         </div>
         <button
@@ -83,14 +85,14 @@ export function UpNextHero({
           className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 font-semibold text-sm transition-colors cursor-pointer"
         >
           <Plus className="w-4 h-4" />
-          Add Movie or Series
+          {t('upnext.addBtn')}
         </button>
       </section>
     );
   }
 
   const nextEp = item.mediaInfo?.nextEpisode;
-  const epBadge = getEpisodeStatusBadge(nextEp?.releaseStatus);
+  const epBadge = getEpisodeStatusBadge(nextEp?.releaseStatus, language);
   const epCode = formatEpisodeCode(nextEp);
   const providers = dedupeProviders(item.mediaInfo?.watchProviders);
   const fallbackSearchUrl = item.mediaInfo?.fallbackSearchUrl;
@@ -219,16 +221,16 @@ export function UpNextHero({
           <div className="space-y-2.5">
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold uppercase tracking-wider bg-amber-500 text-zinc-950">
-                Up Next #1
+                {t('upnext.badge')}
               </span>
               <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-zinc-800/90 text-zinc-300 border border-zinc-700/70">
                 {item.mediaType === 'series' ? (
                   <>
-                    <Tv className="w-3 h-3 text-amber-400" /> Series
+                    <Tv className="w-3 h-3 text-amber-400" /> {t('common.series')}
                   </>
                 ) : (
                   <>
-                    <Film className="w-3 h-3 text-amber-400" /> Movie
+                    <Film className="w-3 h-3 text-amber-400" /> {t('common.movie')}
                   </>
                 )}
                 {item.year ? ` · ${item.year}` : ''}
@@ -252,7 +254,7 @@ export function UpNextHero({
               </h2>
               {nextEp?.title && (
                 <p className="text-xs text-amber-300/90 mt-1">
-                  Next/Latest Episode: &ldquo;{nextEp.title}&rdquo;
+                  {t('upnext.nextLatestEp', { title: nextEp.title })}
                 </p>
               )}
               {item.overview && (
@@ -262,7 +264,7 @@ export function UpNextHero({
               )}
               {item.notes && (
                 <p className="text-xs text-zinc-300 bg-zinc-900/70 border border-zinc-800 rounded-lg px-3 py-1.5 mt-2">
-                  Note: {item.notes}
+                  {t('upnext.notePrefix', { note: item.notes })}
                 </p>
               )}
             </div>
@@ -273,10 +275,12 @@ export function UpNextHero({
                 <>
                   <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#0d0f14] border border-zinc-800 text-xs font-medium text-zinc-200">
                     {currentEpisode === 0
-                      ? 'Not started'
-                      : `Watched ${formatCode(currentSeason, currentEpisode)}`}
+                      ? t('upnext.notStarted')
+                      : t('upnext.watchedCode', {
+                          code: formatCode(currentSeason, currentEpisode),
+                        })}
                     {seasonInfo && seasonInfo.episodeCount > 0 && currentEpisode > 0
-                      ? ` / ${seasonInfo.episodeCount} eps`
+                      ? t('upnext.epsSuffix', { count: seasonInfo.episodeCount })
                       : ''}
                   </span>
 
@@ -315,7 +319,7 @@ export function UpNextHero({
                     onClick={handleBumpSeason}
                     className="px-2.5 py-1 rounded-lg bg-zinc-800/70 hover:bg-zinc-700 disabled:opacity-40 text-xs font-medium text-zinc-300 border border-zinc-700/70 transition-colors cursor-pointer"
                   >
-                    Next Season
+                    {t('upnext.nextSeason')}
                   </button>
 
                   {isOverMaxReleased && seriesBounds?.maxReleased && (
@@ -326,23 +330,25 @@ export function UpNextHero({
                       className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-xs font-medium text-rose-300 border border-rose-500/30 transition-colors cursor-pointer"
                     >
                       <RotateCcw className="w-3 h-3" />
-                      Reset to{' '}
-                      {seriesBounds.maxReleased.episode === 0
-                        ? 'Not started'
-                        : formatCode(
-                            seriesBounds.maxReleased.season,
-                            seriesBounds.maxReleased.episode,
-                          )}
+                      {t('upnext.resetTo', {
+                        target:
+                          seriesBounds.maxReleased.episode === 0
+                            ? t('upnext.notStarted')
+                            : formatCode(
+                                seriesBounds.maxReleased.season,
+                                seriesBounds.maxReleased.episode,
+                              ),
+                      })}
                     </button>
                   )}
 
                   {caughtUp && !isOverMaxReleased && (
                     <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/10 border border-emerald-500/25 text-[11px] font-medium text-emerald-300">
                       {seriesBounds?.maxReleased?.episode === 0
-                        ? `Not aired yet${epCode ? ` · ${epCode}` : ''}`
+                        ? `${t('upnext.notAiredYet')}${epCode ? ` · ${epCode}` : ''}`
                         : nextEp?.releaseStatus === 'upcoming' && epCode
-                          ? `Caught up · Waiting for ${epCode}`
-                          : 'Caught up'}
+                          ? t('upnext.caughtUpWaiting', { code: epCode })
+                          : t('upnext.caughtUp')}
                     </span>
                   )}
                 </>
@@ -350,8 +356,9 @@ export function UpNextHero({
                 <>
                   <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#0d0f14] border border-zinc-800 text-xs font-medium text-zinc-200">
                     <Clock className="w-3.5 h-3.5 text-amber-400" />
-                    {watchedMinutes} min
-                    {totalMinutes ? ` / ${totalMinutes} min` : ' watched'}
+                    {totalMinutes
+                      ? `${watchedMinutes} min / ${totalMinutes} min`
+                      : t('upnext.minWatched', { min: watchedMinutes })}
                   </span>
                   {watchedMinutes > 0 && (
                     <button
@@ -388,7 +395,7 @@ export function UpNextHero({
                   >
                     <span>{p.providerName}</span>
                     <span className="opacity-75 text-[10px] uppercase">
-                      {getMonetizationLabel(p.monetizationType)}
+                      {getMonetizationLabel(p.monetizationType, language)}
                     </span>
                   </a>
                 ))}
@@ -399,7 +406,7 @@ export function UpNextHero({
                     rel="noreferrer"
                     className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-zinc-800/60 hover:bg-zinc-800 border border-zinc-700/70 text-xs text-zinc-300"
                   >
-                    <span>Find Where to Watch</span>
+                    <span>{t('upnext.findWhereToWatch')}</span>
                     <ExternalLink className="w-3 h-3" />
                   </a>
                 )}
@@ -424,8 +431,8 @@ export function UpNextHero({
                 >
                   <ArrowRightLeft className="w-4 h-4" />
                   {forwardStep && !forwardStep.blocked
-                    ? `Watch Ep & Next${nextItemTitle ? ` (${nextItemTitle})` : ''}`
-                    : `Rotate to Next${nextItemTitle ? ` (${nextItemTitle})` : ''}`}
+                    ? `${t('upnext.watchEpAndNext')}${nextItemTitle ? ` (${nextItemTitle})` : ''}`
+                    : `${t('upnext.rotateToNext')}${nextItemTitle ? ` (${nextItemTitle})` : ''}`}
                 </button>
 
                 <button
@@ -435,7 +442,7 @@ export function UpNextHero({
                   className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 disabled:opacity-50 text-emerald-300 text-sm font-medium border border-emerald-500/30 transition-colors cursor-pointer"
                 >
                   <CheckCircle2 className="w-4 h-4" />
-                  Finish Series
+                  {t('upnext.finishSeries')}
                 </button>
               </>
             ) : (
@@ -447,8 +454,8 @@ export function UpNextHero({
               >
                 <CheckCircle2 className="w-4 h-4" />
                 {item.mediaType === 'series'
-                  ? 'Finish Series'
-                  : 'Complete & Advance'}
+                  ? t('upnext.finishSeries')
+                  : t('upnext.completeAndAdvance')}
               </button>
             )}
 
@@ -458,7 +465,7 @@ export function UpNextHero({
               className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-zinc-800/90 hover:bg-zinc-700 text-zinc-200 text-sm font-medium border border-zinc-700/80 transition-colors cursor-pointer"
             >
               <Pencil className="w-3.5 h-3.5" />
-              Edit
+              {t('common.edit')}
             </button>
           </div>
         </div>

@@ -1,11 +1,13 @@
 import { useState, type FormEvent } from 'react';
 import { HeartHandshake, LogOut, PlusCircle, Ticket } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useI18n } from '../context/I18nContext';
 import { ApiError } from '../lib/api';
 import { COUNTRY_OPTIONS } from '../lib/mediaHelpers';
 
 export function OnboardingScreen() {
   const { user, country, createTeam, acceptInvite, logout } = useAuth();
+  const { t } = useI18n();
 
   const [spaceName, setSpaceName] = useState('');
   const [spaceCountry, setSpaceCountry] = useState(country);
@@ -51,13 +53,13 @@ export function OnboardingScreen() {
         <div className="flex items-center justify-between">
           <div>
             <p className="text-xs uppercase tracking-wider text-amber-400 font-semibold">
-              Welcome, {user?.displayName}
+              {t('onboarding.welcome', { name: user?.displayName ?? '' })}
             </p>
             <h1 className="text-2xl sm:text-3xl font-bold text-zinc-100 mt-1">
-              Set Up Your Shared Watchbook
+              {t('onboarding.title')}
             </h1>
             <p className="text-sm text-zinc-400 mt-1">
-              Create a new couple space or join your partner with an invite code.
+              {t('onboarding.subtitle')}
             </p>
           </div>
           <button
@@ -66,7 +68,7 @@ export function OnboardingScreen() {
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-zinc-900 border border-zinc-800 text-xs font-medium text-zinc-300 hover:text-white"
           >
             <LogOut className="w-3.5 h-3.5" />
-            Sign Out
+            {t('common.signOut')}
           </button>
         </div>
 
@@ -91,11 +93,10 @@ export function OnboardingScreen() {
               </div>
               <div>
                 <h2 className="text-lg font-semibold text-zinc-100">
-                  Create Couple Space
+                  {t('onboarding.createSpaceTitle')}
                 </h2>
                 <p className="text-xs text-zinc-400 mt-1">
-                  Start a shared queue and generate an invite code for your
-                  partner.
+                  {t('onboarding.createSpaceDesc')}
                 </p>
               </div>
 
@@ -104,7 +105,7 @@ export function OnboardingScreen() {
                   htmlFor="create-space-name"
                   className="block text-xs font-medium text-zinc-300"
                 >
-                  Space Name
+                  {t('onboarding.spaceName')}
                 </label>
                 <input
                   id="create-space-name"
@@ -112,7 +113,7 @@ export function OnboardingScreen() {
                   required
                   value={spaceName}
                   onChange={(e) => setSpaceName(e.target.value)}
-                  placeholder="Leo & Partner Cinema"
+                  placeholder={t('onboarding.spaceNamePlaceholder')}
                   className="w-full px-3.5 py-2.5 bg-[#0d0f14] border border-zinc-800 rounded-xl text-sm text-zinc-100 placeholder:text-zinc-600 focus:outline-none focus:border-amber-500/70"
                 />
               </div>
@@ -122,7 +123,7 @@ export function OnboardingScreen() {
                   htmlFor="create-space-country"
                   className="block text-xs font-medium text-zinc-300"
                 >
-                  Streaming Region
+                  {t('onboarding.streamingRegion')}
                 </label>
                 <select
                   id="create-space-country"
@@ -145,7 +146,9 @@ export function OnboardingScreen() {
               className="w-full py-2.5 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-zinc-950 font-semibold text-sm transition-colors flex items-center justify-center gap-2 cursor-pointer"
             >
               <PlusCircle className="w-4 h-4" />
-              {busyAction === 'create' ? 'Creating...' : 'Create Space'}
+              {busyAction === 'create'
+                ? t('onboarding.creating')
+                : t('onboarding.createSpaceBtn')}
             </button>
           </form>
 
@@ -160,11 +163,10 @@ export function OnboardingScreen() {
               </div>
               <div>
                 <h2 className="text-lg font-semibold text-zinc-100">
-                  Join with Invite Code
+                  {t('onboarding.joinSpaceTitle')}
                 </h2>
                 <p className="text-xs text-zinc-400 mt-1">
-                  Already have a code from your partner? Paste it below to sync
-                  your queues.
+                  {t('onboarding.joinSpaceDesc')}
                 </p>
               </div>
 
@@ -173,7 +175,7 @@ export function OnboardingScreen() {
                   htmlFor="join-invite-code"
                   className="block text-xs font-medium text-zinc-300"
                 >
-                  Invite Code
+                  {t('onboarding.inviteCode')}
                 </label>
                 <input
                   id="join-invite-code"
@@ -181,7 +183,7 @@ export function OnboardingScreen() {
                   required
                   value={inviteCode}
                   onChange={(e) => setInviteCode(e.target.value)}
-                  placeholder="Enter invite code"
+                  placeholder={t('onboarding.inviteCodePlaceholder')}
                   className="w-full px-3.5 py-2.5 bg-[#0d0f14] border border-zinc-800 rounded-xl text-sm font-mono uppercase tracking-wider text-zinc-100 placeholder:text-zinc-600 placeholder:normal-case placeholder:font-sans focus:outline-none focus:border-emerald-500/70"
                 />
               </div>
@@ -193,7 +195,9 @@ export function OnboardingScreen() {
               className="w-full py-2.5 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-zinc-950 font-semibold text-sm transition-colors flex items-center justify-center gap-2 cursor-pointer"
             >
               <Ticket className="w-4 h-4" />
-              {busyAction === 'join' ? 'Joining...' : 'Join Couple Space'}
+              {busyAction === 'join'
+                ? t('onboarding.joining')
+                : t('onboarding.joinSpaceBtn')}
             </button>
           </form>
         </div>

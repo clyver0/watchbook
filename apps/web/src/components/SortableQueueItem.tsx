@@ -10,6 +10,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { isSeriesCaughtUp, type WatchItem } from '@watchbook/shared';
+import { useI18n } from '../context/I18nContext';
 import { MediaPoster } from './MediaPoster';
 import {
   dedupeProviders,
@@ -52,8 +53,9 @@ export function SortableQueueItem({
     transition,
   };
 
+  const { t, language } = useI18n();
   const nextEp = item.mediaInfo?.nextEpisode;
-  const epBadge = getEpisodeStatusBadge(nextEp?.releaseStatus);
+  const epBadge = getEpisodeStatusBadge(nextEp?.releaseStatus, language);
   const epCode = formatEpisodeCode(nextEp);
   const providers = dedupeProviders(item.mediaInfo?.watchProviders);
 
@@ -113,22 +115,24 @@ export function SortableQueueItem({
           )}
           {index === 0 && (
             <span className="text-[10px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">
-              Active
+              {t('queue.active')}
             </span>
           )}
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5 text-xs text-zinc-400">
-          <span className="capitalize">{item.mediaType}</span>
+          <span>
+            {item.mediaType === 'series' ? t('common.series') : t('common.movie')}
+          </span>
 
           {item.mediaType === 'series' && item.seriesProgress && (
             <span>
               ·{' '}
               {item.seriesProgress.currentEpisode === 0
-                ? 'Not started'
+                ? t('upnext.notStarted')
                 : `S${String(item.seriesProgress.currentSeason).padStart(2, '0')}E${String(item.seriesProgress.currentEpisode).padStart(2, '0')}`}
               {isSeriesCaughtUp(item.seriesProgress, nextEp)
-                ? ' (Caught up)'
+                ? ` ${t('queue.caughtUpShort')}`
                 : ''}
             </span>
           )}

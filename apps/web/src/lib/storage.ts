@@ -4,6 +4,7 @@ export const STORAGE_KEYS = {
   TOKEN: 'watchbook_token',
   TEAM_ID: 'watchbook_team_id',
   COUNTRY: 'watchbook_country',
+  LANGUAGE: 'watchbook_language',
   API_BASE_URL: 'watchbook_api_base_url',
   LAST_DAILY_REFRESH_PREFIX: 'watchbook_last_refresh_',
 } as const;
@@ -86,6 +87,26 @@ export async function setStoredCountry(country: string): Promise<void> {
   if (/^[A-Z]{2}$/.test(normalized)) {
     await setPref(STORAGE_KEYS.COUNTRY, normalized);
   }
+}
+
+export type StoredLanguagePreference = 'auto' | 'pt-BR' | 'en';
+
+export async function getStoredLanguagePreference(): Promise<StoredLanguagePreference> {
+  const saved = await getPref(STORAGE_KEYS.LANGUAGE);
+  if (saved === 'pt-BR' || saved === 'en' || saved === 'auto') {
+    return saved;
+  }
+  return 'auto';
+}
+
+export async function setStoredLanguagePreference(
+  pref: StoredLanguagePreference,
+): Promise<void> {
+  if (pref === 'auto') {
+    await removePref(STORAGE_KEYS.LANGUAGE);
+    return;
+  }
+  await setPref(STORAGE_KEYS.LANGUAGE, pref);
 }
 
 export async function getStoredApiBaseUrlOverride(): Promise<string> {

@@ -31,8 +31,10 @@ function isSqliteBusyError(err: unknown): boolean {
   const code = (err as { code?: unknown }).code;
   const message = (err as { message?: unknown }).message;
   return (
-    code === 'SQLITE_BUSY' ||
-    (typeof message === 'string' && message.includes('SQLITE_BUSY'))
+    (typeof code === 'string' && code.startsWith('SQLITE_BUSY')) ||
+    (typeof message === 'string' &&
+      (message.includes('SQLITE_BUSY') ||
+        message.toLowerCase().includes('database is locked')))
   );
 }
 
@@ -57,7 +59,7 @@ export async function withWriteTransaction<T>(
 
   await prev.catch(() => {});
   try {
-    const maxAttempts = 5;
+    const maxAttempts = 10;
     for (let attempt = 0; attempt < maxAttempts; attempt++) {
       let tx: DbTransaction | null = null;
       try {
@@ -74,7 +76,7 @@ export async function withWriteTransaction<T>(
           }
         }
         if (isSqliteBusyError(err) && attempt < maxAttempts - 1) {
-          await new Promise((r) => setTimeout(r, 15 * (attempt + 1)));
+          await new Promise((r) => setTimeout(r, 40 * (attempt + 1)));
           continue;
         }
         throw err;

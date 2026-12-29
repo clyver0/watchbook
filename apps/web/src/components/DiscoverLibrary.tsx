@@ -30,6 +30,7 @@ import {
   type MediaSearchType,
   type WatchItem,
 } from '@watchbook/shared';
+import { useI18n } from '../context/I18nContext';
 import { ApiError, api } from '../lib/api';
 import { MediaPoster } from './MediaPoster';
 import { TitleDetailModal } from './TitleDetailModal';
@@ -140,6 +141,7 @@ export function DiscoverLibrary({
   existingItems,
   onAdd,
 }: DiscoverLibraryProps) {
+  const { t, formatGenre, formatCountry } = useI18n();
   const [searchInput, setSearchInput] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
   const [mediaType, setMediaType] = useState<MediaSearchType>('all');
@@ -382,12 +384,9 @@ export function DiscoverLibrary({
             </div>
             <div>
               <h2 className="text-base sm:text-lg font-bold text-zinc-100">
-                Full Library &amp; Discovery
+                {t('discover.title')}
               </h2>
-              <p className="text-xs text-zinc-400">
-                Browse movies &amp; series with niche filters, synopses, and
-                trailers — add anything to your shared queue.
-              </p>
+              <p className="text-xs text-zinc-400">{t('discover.subtitle')}</p>
             </div>
           </div>
 
@@ -397,7 +396,7 @@ export function DiscoverLibrary({
             className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-[#0d0f14] hover:bg-zinc-800/80 border border-zinc-800 text-xs font-medium text-zinc-200 cursor-pointer shrink-0"
           >
             <SlidersHorizontal className="w-3.5 h-3.5 text-amber-400" />
-            Filters
+            {t('discover.filters')}
             {activeFilterCount > 0 && (
               <span className="px-1.5 py-0.5 rounded-full bg-amber-500 text-zinc-950 text-[10px] font-bold">
                 {activeFilterCount}
@@ -427,7 +426,7 @@ export function DiscoverLibrary({
               aria-label="Search library"
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
-              placeholder="Search titles, franchises, or leave blank to browse full catalog..."
+              placeholder={t('discover.searchPlaceholder')}
               className="w-full pl-10 pr-9 py-2.5 bg-[#0d0f14] border border-zinc-800 rounded-xl text-sm text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-amber-500/70 focus:ring-2 focus:ring-amber-500/15"
             />
             {searchInput && (
@@ -450,8 +449,14 @@ export function DiscoverLibrary({
             aria-label="Library media type"
             className="inline-flex p-1 bg-[#0d0f14] rounded-xl border border-zinc-800 shrink-0"
           >
-            {TYPE_TABS.map(({ id, label, icon: Icon }) => {
+            {TYPE_TABS.map(({ id, icon: Icon }) => {
               const active = mediaType === id;
+              const tabLabel =
+                id === 'all'
+                  ? t('common.all')
+                  : id === 'movie'
+                    ? t('common.movies')
+                    : t('common.series');
               return (
                 <button
                   key={id}
@@ -466,7 +471,7 @@ export function DiscoverLibrary({
                   }`}
                 >
                   <Icon className="w-3.5 h-3.5" />
-                  {label}
+                  {tabLabel}
                 </button>
               );
             })}
@@ -480,7 +485,9 @@ export function DiscoverLibrary({
           >
             {SORT_OPTIONS.map((opt) => (
               <option key={opt.id} value={opt.id}>
-                Sort: {opt.label}
+                {t('discover.sortPrefix', {
+                  label: t(`discover.sort.${opt.id}`),
+                })}
               </option>
             ))}
           </select>
@@ -494,7 +501,7 @@ export function DiscoverLibrary({
               <div className="flex items-center justify-between">
                 <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400 flex items-center gap-1.5">
                   <Filter className="w-3 h-3 text-amber-400" />
-                  Genres (combine multiple for niche picks)
+                  {t('discover.genresLabel')}
                 </span>
                 {selectedGenres.length > 0 && (
                   <button
@@ -502,7 +509,9 @@ export function DiscoverLibrary({
                     onClick={() => setSelectedGenres([])}
                     className="text-[11px] text-amber-400 hover:text-amber-300 cursor-pointer"
                   >
-                    Clear genres ({selectedGenres.length})
+                    {t('discover.clearGenres', {
+                      count: selectedGenres.length,
+                    })}
                   </button>
                 )}
               </div>
@@ -521,7 +530,7 @@ export function DiscoverLibrary({
                           : 'bg-[#0d0f14] text-zinc-400 border-zinc-800 hover:text-zinc-200 hover:border-zinc-700'
                       }`}
                     >
-                      {genre}
+                      {formatGenre(genre)}
                     </button>
                   );
                 })}
@@ -533,7 +542,7 @@ export function DiscoverLibrary({
               {/* Year / Decade */}
               <div className="p-3 rounded-xl bg-[#0d0f14] border border-zinc-800/80 space-y-2">
                 <label className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400 block">
-                  Release Year
+                  {t('discover.releaseYear')}
                 </label>
                 <div className="flex items-center gap-2">
                   <input
@@ -541,7 +550,7 @@ export function DiscoverLibrary({
                     min={1880}
                     max={2030}
                     aria-label="Year from"
-                    placeholder="From (e.g. 1990)"
+                    placeholder={t('discover.yearFrom')}
                     value={yearFromInput}
                     onChange={(e) => setYearFromInput(e.target.value)}
                     className="w-full px-2.5 py-1.5 bg-[#161922] border border-zinc-800 rounded-lg text-xs text-zinc-100 placeholder:text-zinc-600"
@@ -552,7 +561,7 @@ export function DiscoverLibrary({
                     min={1880}
                     max={2030}
                     aria-label="Year to"
-                    placeholder="To (e.g. 2025)"
+                    placeholder={t('discover.yearTo')}
                     value={yearToInput}
                     onChange={(e) => setYearToInput(e.target.value)}
                     className="w-full px-2.5 py-1.5 bg-[#161922] border border-zinc-800 rounded-lg text-xs text-zinc-100 placeholder:text-zinc-600"
@@ -573,7 +582,9 @@ export function DiscoverLibrary({
                             : 'bg-[#161922] text-zinc-400 border-zinc-800 hover:text-zinc-200'
                         }`}
                       >
-                        {dec.label}
+                        {dec.label === 'Classic'
+                          ? t('discover.decadeClassic')
+                          : dec.label}
                       </button>
                     );
                   })}
@@ -584,7 +595,7 @@ export function DiscoverLibrary({
               <div className="p-3 rounded-xl bg-[#0d0f14] border border-zinc-800/80 space-y-2">
                 <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400 flex items-center gap-1">
                   <Star className="w-3 h-3 text-amber-400" />
-                  Min IMDb Rating
+                  {t('discover.minRating')}
                 </span>
                 <div className="flex flex-wrap gap-1.5">
                   {RATING_OPTIONS.map((opt) => {
@@ -600,7 +611,7 @@ export function DiscoverLibrary({
                             : 'bg-[#161922] text-zinc-400 border-zinc-800 hover:text-zinc-200'
                         }`}
                       >
-                        {opt.label}
+                        {opt.value === 0 ? t('discover.ratingAny') : opt.label}
                       </button>
                     );
                   })}
@@ -611,11 +622,19 @@ export function DiscoverLibrary({
               <div className="p-3 rounded-xl bg-[#0d0f14] border border-zinc-800/80 space-y-2">
                 <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400 flex items-center gap-1">
                   <Clock className="w-3 h-3 text-amber-400" />
-                  Max Duration
+                  {t('discover.maxDuration')}
                 </span>
                 <div className="flex flex-wrap gap-1.5">
                   {RUNTIME_OPTIONS.map((opt) => {
                     const active = maxRuntime === opt.value;
+                    const optLabel =
+                      opt.value === 0
+                        ? t('discover.durationAny')
+                        : opt.value === 90
+                          ? t('discover.duration90')
+                          : opt.value === 120
+                            ? t('discover.duration120')
+                            : t('discover.duration150');
                     return (
                       <button
                         key={opt.label}
@@ -627,7 +646,7 @@ export function DiscoverLibrary({
                             : 'bg-[#161922] text-zinc-400 border-zinc-800 hover:text-zinc-200'
                         }`}
                       >
-                        {opt.label}
+                        {optLabel}
                       </button>
                     );
                   })}
@@ -641,7 +660,7 @@ export function DiscoverLibrary({
                   className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400 flex items-center gap-1"
                 >
                   <Globe className="w-3 h-3 text-amber-400" />
-                  Origin Country
+                  {t('discover.originCountry')}
                 </label>
                 <div className="flex gap-1.5">
                   <select
@@ -660,10 +679,10 @@ export function DiscoverLibrary({
                     }}
                     className="flex-1 min-w-0 px-2.5 py-1.5 bg-[#161922] border border-zinc-800 rounded-lg text-xs text-zinc-100"
                   >
-                    <option value="">Any country</option>
+                    <option value="">{t('discover.countryAny')}</option>
                     {COUNTRY_PRESETS.filter(Boolean).map((c) => (
                       <option key={c} value={c}>
-                        {c}
+                        {formatCountry(c)}
                       </option>
                     ))}
                     {originCountry &&
@@ -680,7 +699,7 @@ export function DiscoverLibrary({
                     className="rounded border-zinc-700 bg-zinc-900 accent-amber-500"
                   />
                   <EyeOff className="w-3.5 h-3.5 text-zinc-500" />
-                  Hide titles already in queue/diary
+                  {t('discover.hideTracked')}
                 </label>
               </div>
             </div>
@@ -696,7 +715,7 @@ export function DiscoverLibrary({
                       onClick={() => toggleGenre(g)}
                       className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30 cursor-pointer"
                     >
-                      {g} <X className="w-3 h-3" />
+                      {formatGenre(g)} <X className="w-3 h-3" />
                     </button>
                   ))}
                   {(parsedYearFrom !== undefined ||
@@ -748,7 +767,7 @@ export function DiscoverLibrary({
                   className="inline-flex items-center gap-1 text-xs text-zinc-400 hover:text-amber-300 cursor-pointer"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
-                  Reset all
+                  {t('discover.resetAll')}
                 </button>
               </div>
             )}
@@ -760,14 +779,18 @@ export function DiscoverLibrary({
       <div className="flex items-center justify-between px-1 text-xs text-zinc-400">
         <span>
           {isLoadingInitial
-            ? 'Loading catalog...'
-            : `Showing ${visibleItems.length} ${visibleItems.length === 1 ? 'title' : 'titles'}`}
-          {debouncedQuery ? ` matching “${debouncedQuery}”` : ''}
+            ? t('discover.loadingCatalog')
+            : visibleItems.length === 1
+              ? t('discover.showingOne')
+              : t('discover.showingMany', { count: visibleItems.length })}
+          {debouncedQuery
+            ? t('discover.matchingQuery', { query: debouncedQuery })
+            : ''}
         </span>
         {isRefreshingPage1 && !isLoadingInitial && (
           <span className="inline-flex items-center gap-1.5 text-amber-400">
             <Loader2 className="w-3.5 h-3.5 animate-spin" />
-            Updating results...
+            {t('discover.updating')}
           </span>
         )}
       </div>
@@ -824,11 +847,10 @@ export function DiscoverLibrary({
       {!isLoadingInitial && visibleItems.length === 0 && (
         <div className="rounded-2xl bg-[#161922] border border-zinc-800 p-10 text-center space-y-3">
           <p className="text-sm font-medium text-zinc-200">
-            No titles matched this exact filter combination.
+            {t('discover.emptyTitle')}
           </p>
           <p className="text-xs text-zinc-500 max-w-md mx-auto">
-            Try removing one genre, widening the year range, or lowering the
-            minimum IMDb rating — or load deeper pages.
+            {t('discover.emptyDesc')}
           </p>
           <div className="flex items-center justify-center gap-2 pt-1">
             {hasMore && (
@@ -837,7 +859,7 @@ export function DiscoverLibrary({
                 onClick={() => setPage((p) => p + 1)}
                 className="px-4 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 text-xs font-semibold cursor-pointer"
               >
-                Scan Deeper Catalog
+                {t('discover.scanDeeper')}
               </button>
             )}
             <button
@@ -845,7 +867,7 @@ export function DiscoverLibrary({
               onClick={resetAllFilters}
               className="px-4 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-semibold cursor-pointer"
             >
-              Reset All Filters
+              {t('discover.resetAllBtn')}
             </button>
           </div>
         </div>
@@ -905,7 +927,9 @@ export function DiscoverLibrary({
                             : 'bg-amber-500/15 text-amber-300 border border-amber-500/25'
                         }`}
                       >
-                        {item.mediaType === 'series' ? 'Series' : 'Movie'}
+                        {item.mediaType === 'series'
+                          ? t('common.series')
+                          : t('common.movie')}
                       </span>
                       {item.year && (
                         <span className="text-[11px] font-medium text-zinc-400">
@@ -936,7 +960,7 @@ export function DiscoverLibrary({
                             key={g}
                             className="px-1.5 py-0.5 rounded bg-[#0d0f14] border border-zinc-800 text-[10px] text-zinc-400"
                           >
-                            {g}
+                            {formatGenre(g)}
                           </span>
                         ))}
                       </div>
@@ -948,7 +972,7 @@ export function DiscoverLibrary({
                       </p>
                     ) : (
                       <p className="text-[11px] text-zinc-600 italic">
-                        Tap Details for full info &amp; trailer.
+                        {t('discover.tapDetails')}
                       </p>
                     )}
                   </div>
@@ -964,7 +988,7 @@ export function DiscoverLibrary({
                       className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/25 text-[11px] font-semibold transition-colors"
                     >
                       <Play className="w-3 h-3 fill-current" />
-                      Trailer
+                      {t('discover.trailer')}
                     </a>
                     <button
                       type="button"
@@ -972,19 +996,19 @@ export function DiscoverLibrary({
                       className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#0d0f14] hover:bg-zinc-800 text-zinc-300 border border-zinc-800 text-[11px] font-medium transition-colors cursor-pointer"
                     >
                       <Info className="w-3 h-3" />
-                      Details
+                      {t('common.details')}
                     </button>
                   </div>
 
                   {queueStatus === 'queued' ? (
                     <span className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[11px] font-semibold">
                       <Check className="w-3.5 h-3.5" />
-                      In Queue
+                      {t('discover.inQueue')}
                     </span>
                   ) : queueStatus === 'completed' ? (
                     <span className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-indigo-500/15 text-indigo-300 border border-indigo-500/30 text-[11px] font-semibold">
                       <Check className="w-3.5 h-3.5" />
-                      Watched
+                      {t('discover.watched')}
                     </span>
                   ) : (
                     <button
@@ -998,7 +1022,7 @@ export function DiscoverLibrary({
                       ) : (
                         <Plus className="w-3.5 h-3.5" />
                       )}
-                      Queue
+                      {t('discover.queueBtn')}
                     </button>
                   )}
                 </div>
@@ -1020,10 +1044,10 @@ export function DiscoverLibrary({
             {isLoadingMore ? (
               <>
                 <Loader2 className="w-4 h-4 animate-spin text-amber-400" />
-                Loading more titles...
+                {t('discover.loadingMore')}
               </>
             ) : (
-              'Load More Titles'
+              t('discover.loadMore')
             )}
           </button>
         </div>

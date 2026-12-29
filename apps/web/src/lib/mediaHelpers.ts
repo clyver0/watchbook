@@ -5,6 +5,8 @@ import type {
   WatchProvider,
 } from '@watchbook/shared';
 
+import type { ResolvedLanguage } from './i18n';
+
 export interface BadgeStyle {
   label: string;
   className: string;
@@ -12,38 +14,40 @@ export interface BadgeStyle {
 
 export function getEpisodeStatusBadge(
   status?: EpisodeReleaseStatus,
+  lang: ResolvedLanguage = 'en',
 ): BadgeStyle {
+  const pt = lang === 'pt-BR';
   switch (status) {
     case 'aired_today':
       return {
-        label: 'Aired Today',
+        label: pt ? 'Lança Hoje' : 'Aired Today',
         className:
           'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40',
       };
     case 'upcoming':
       return {
-        label: 'Upcoming',
+        label: pt ? 'Em Breve' : 'Upcoming',
         className: 'bg-amber-500/20 text-amber-300 border border-amber-500/40',
       };
     case 'already_aired':
       return {
-        label: 'Already Aired',
+        label: pt ? 'Já Lançado' : 'Already Aired',
         className: 'bg-sky-500/20 text-sky-300 border border-sky-500/40',
       };
     case 'ended':
       return {
-        label: 'Ended',
+        label: pt ? 'Finalizada' : 'Ended',
         className: 'bg-zinc-700/60 text-zinc-300 border border-zinc-600/50',
       };
     case 'tba':
       return {
-        label: 'TBA',
+        label: pt ? 'A Definir' : 'TBA',
         className:
           'bg-violet-500/20 text-violet-300 border border-violet-500/40',
       };
     default:
       return {
-        label: 'Status Unknown',
+        label: pt ? 'Sem Data' : 'Status Unknown',
         className: 'bg-zinc-800/80 text-zinc-400 border border-zinc-700/60',
       };
   }
@@ -59,18 +63,22 @@ export function formatEpisodeCode(ep?: NextEpisodeInfo): string | null {
   return null;
 }
 
-export function getMonetizationLabel(type: MonetizationType): string {
+export function getMonetizationLabel(
+  type: MonetizationType,
+  lang: ResolvedLanguage = 'en',
+): string {
+  const pt = lang === 'pt-BR';
   switch (type) {
     case 'flatrate':
-      return 'Stream';
+      return pt ? 'Assinatura' : 'Stream';
     case 'free':
-      return 'Free';
+      return pt ? 'Grátis' : 'Free';
     case 'ads':
-      return 'Free w/ Ads';
+      return pt ? 'Grátis c/ Anúncios' : 'Free w/ Ads';
     case 'rent':
-      return 'Rent';
+      return pt ? 'Alugar' : 'Rent';
     case 'buy':
-      return 'Buy';
+      return pt ? 'Comprar' : 'Buy';
   }
 }
 

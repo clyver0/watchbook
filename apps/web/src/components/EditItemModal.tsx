@@ -5,6 +5,7 @@ import type {
   WatchItem,
   WatchStatus,
 } from '@watchbook/shared';
+import { useI18n } from '../context/I18nContext';
 import { ApiError, isVersionConflictError } from '../lib/api';
 
 interface EditItemModalProps {
@@ -44,6 +45,7 @@ function EditItemModalInner({
   onClose: () => void;
   onSave: (itemId: string, patch: UpdateWatchItemRequest) => Promise<void>;
 }) {
+  const { t } = useI18n();
   const [title, setTitle] = useState(item.title);
   const [year, setYear] = useState(item.year ? String(item.year) : '');
   const [status, setStatus] = useState<WatchStatus>(item.status);
@@ -140,7 +142,9 @@ function EditItemModalInner({
     >
       <div className="w-full sm:max-w-lg bg-[#161922] border border-zinc-800 rounded-t-3xl sm:rounded-2xl shadow-2xl overflow-hidden">
         <div className="flex items-center justify-between px-5 py-4 border-b border-zinc-800">
-          <h2 className="text-lg font-semibold text-zinc-100">Edit Title</h2>
+          <h2 className="text-lg font-semibold text-zinc-100">
+            {t('edit.title')}
+          </h2>
           <button
             type="button"
             aria-label="Close edit modal"
@@ -158,7 +162,7 @@ function EditItemModalInner({
                 htmlFor="edit-title"
                 className="block text-xs font-medium text-zinc-300"
               >
-                Title
+                {t('edit.fieldTitle')}
               </label>
               <input
                 id="edit-title"
@@ -175,7 +179,7 @@ function EditItemModalInner({
                 htmlFor="edit-year"
                 className="block text-xs font-medium text-zinc-300"
               >
-                Year
+                {t('edit.fieldYear')}
               </label>
               <input
                 id="edit-year"
@@ -195,7 +199,7 @@ function EditItemModalInner({
                 htmlFor="edit-status"
                 className="block text-xs font-medium text-zinc-300"
               >
-                Status
+                {t('edit.fieldStatus')}
               </label>
               <select
                 id="edit-status"
@@ -203,9 +207,9 @@ function EditItemModalInner({
                 onChange={(e) => setStatus(e.target.value as WatchStatus)}
                 className="w-full px-3 py-2 bg-[#0d0f14] border border-zinc-800 rounded-xl text-sm text-zinc-100 focus:outline-none focus:border-amber-500/70"
               >
-                <option value="queued">Queued</option>
-                <option value="watching">Watching</option>
-                <option value="completed">Completed</option>
+                <option value="queued">{t('edit.statusQueued')}</option>
+                <option value="watching">{t('edit.statusWatching')}</option>
+                <option value="completed">{t('edit.statusCompleted')}</option>
               </select>
             </div>
 
@@ -214,7 +218,7 @@ function EditItemModalInner({
                 htmlFor="edit-rating"
                 className="block text-xs font-medium text-zinc-300"
               >
-                Couple Rating (0–10)
+                {t('edit.coupleRating')}
               </label>
               <input
                 id="edit-rating"
@@ -237,7 +241,7 @@ function EditItemModalInner({
                   htmlFor="edit-season"
                   className="block text-xs font-medium text-zinc-300"
                 >
-                  Current Season
+                  {t('edit.currentSeason')}
                 </label>
                 <input
                   id="edit-season"
@@ -253,7 +257,7 @@ function EditItemModalInner({
                   htmlFor="edit-episode"
                   className="block text-xs font-medium text-zinc-300"
                 >
-                  Current Episode
+                  {t('edit.currentEpisode')}
                 </label>
                 <input
                   id="edit-episode"
@@ -272,7 +276,7 @@ function EditItemModalInner({
                   htmlFor="edit-watched-min"
                   className="block text-xs font-medium text-zinc-300"
                 >
-                  Watched Minutes
+                  {t('edit.watchedMinutes')}
                 </label>
                 <input
                   id="edit-watched-min"
@@ -288,7 +292,7 @@ function EditItemModalInner({
                   htmlFor="edit-total-min"
                   className="block text-xs font-medium text-zinc-300"
                 >
-                  Total Minutes
+                  {t('edit.totalMinutes')}
                 </label>
                 <input
                   id="edit-total-min"
@@ -296,7 +300,7 @@ function EditItemModalInner({
                   min={1}
                   value={totalMin}
                   onChange={(e) => setTotalMin(e.target.value)}
-                  placeholder="Optional"
+                  placeholder={t('edit.optional')}
                   className="w-full px-3 py-2 bg-[#0d0f14] border border-zinc-800 rounded-xl text-sm text-zinc-100 focus:outline-none focus:border-amber-500/70"
                 />
               </div>
@@ -308,14 +312,14 @@ function EditItemModalInner({
               htmlFor="edit-notes"
               className="block text-xs font-medium text-zinc-300"
             >
-              Notes
+              {t('edit.notes')}
             </label>
             <textarea
               id="edit-notes"
               rows={3}
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              placeholder="Friday movie night pick, favorite quotes..."
+              placeholder={t('edit.notesPlaceholder')}
               className="w-full px-3 py-2 bg-[#0d0f14] border border-zinc-800 rounded-xl text-sm text-zinc-100 focus:outline-none focus:border-amber-500/70"
             />
           </div>
@@ -335,7 +339,7 @@ function EditItemModalInner({
               onClick={onClose}
               className="px-4 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-sm font-medium text-zinc-200"
             >
-              Cancel
+              {t('common.cancel')}
             </button>
             <button
               type="submit"
@@ -343,7 +347,7 @@ function EditItemModalInner({
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-zinc-950 font-semibold text-sm cursor-pointer"
             >
               <Save className="w-4 h-4" />
-              {isBusy || submitting ? 'Saving...' : 'Save Changes'}
+              {isBusy || submitting ? t('common.saving') : t('edit.saveChanges')}
             </button>
           </div>
         </form>

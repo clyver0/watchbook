@@ -1,6 +1,16 @@
 import { useState, type FormEvent } from 'react';
-import { Globe, LogOut, RefreshCw, Server, Settings, X } from 'lucide-react';
+import {
+  Globe,
+  Languages,
+  LogOut,
+  RefreshCw,
+  Server,
+  Settings,
+  X,
+} from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useI18n } from '../context/I18nContext';
+import type { LanguagePreference } from '../lib/i18n';
 import { COUNTRY_OPTIONS } from '../lib/mediaHelpers';
 
 interface SettingsModalProps {
@@ -26,6 +36,7 @@ export function SettingsModal({
     logout,
   } = useAuth();
 
+  const { t, preference, detectedLanguage, setPreference } = useI18n();
   const [serverInput, setServerInput] = useState(apiBaseUrlOverride);
   const [customCountry, setCustomCountry] = useState(country);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
@@ -35,14 +46,14 @@ export function SettingsModal({
   const handleSaveServer = async (e: FormEvent) => {
     e.preventDefault();
     await setApiBaseUrlOverride(serverInput);
-    setSavedNotice('Server URL saved');
+    setSavedNotice(t('settings.serverSaved'));
     setTimeout(() => setSavedNotice(null), 2500);
   };
 
   const handleResetServer = async () => {
     setServerInput('');
     await setApiBaseUrlOverride('');
-    setSavedNotice('Reset to default API URL');
+    setSavedNotice(t('settings.serverReset'));
     setTimeout(() => setSavedNotice(null), 2500);
   };
 
@@ -64,7 +75,9 @@ export function SettingsModal({
         <div className="flex items-center justify-between px-5 py-4 border-b border-zinc-800">
           <div className="flex items-center gap-2">
             <Settings className="w-5 h-5 text-amber-400" />
-            <h2 className="text-lg font-semibold text-zinc-100">Settings</h2>
+            <h2 className="text-lg font-semibold text-zinc-100">
+              {t('settings.title')}
+            </h2>
           </div>
           <button
             type="button"
@@ -77,13 +90,42 @@ export function SettingsModal({
         </div>
 
         <div className="p-5 space-y-5 max-h-[82vh] overflow-y-auto">
+          {/* Language */}
+          <div className="space-y-2">
+            <label
+              htmlFor="settings-language"
+              className="text-xs font-semibold uppercase tracking-wider text-zinc-400 flex items-center gap-1.5"
+            >
+              <Languages className="w-3.5 h-3.5" /> {t('settings.language')}
+            </label>
+            <select
+              id="settings-language"
+              value={preference}
+              onChange={(e) =>
+                void setPreference(e.target.value as LanguagePreference)
+              }
+              className="w-full px-3 py-2.5 bg-[#0d0f14] border border-zinc-800 rounded-xl text-sm text-zinc-100"
+            >
+              <option value="auto">
+                {t('settings.langAuto', {
+                  detected:
+                    detectedLanguage === 'pt-BR'
+                      ? 'Português (BR)'
+                      : 'English',
+                })}
+              </option>
+              <option value="pt-BR">{t('settings.langPtBr')}</option>
+              <option value="en">{t('settings.langEn')}</option>
+            </select>
+          </div>
+
           {/* Streaming Country */}
           <div className="space-y-2">
             <label
               htmlFor="settings-country"
               className="text-xs font-semibold uppercase tracking-wider text-zinc-400 flex items-center gap-1.5"
             >
-              <Globe className="w-3.5 h-3.5" /> Streaming Region (Watch Providers)
+              <Globe className="w-3.5 h-3.5" /> {t('settings.region')}
             </label>
             <div className="flex gap-2">
               <select
@@ -125,10 +167,10 @@ export function SettingsModal({
           <div className="p-4 rounded-xl bg-[#0d0f14] border border-zinc-800 flex items-center justify-between gap-3">
             <div>
               <h3 className="text-sm font-medium text-zinc-100">
-                Episodes &amp; Streaming Cache
+                {t('settings.cacheTitle')}
               </h3>
               <p className="text-xs text-zinc-400">
-                Auto-refreshes once daily; tap to force refresh now.
+                {t('settings.cacheDesc')}
               </p>
             </div>
             <button
@@ -140,7 +182,9 @@ export function SettingsModal({
               <RefreshCw
                 className={`w-3.5 h-3.5 ${isRefreshingDaily ? 'animate-spin' : ''}`}
               />
-              {isRefreshingDaily ? 'Refreshing...' : 'Refresh Now'}
+              {isRefreshingDaily
+                ? t('settings.refreshing')
+                : t('settings.refreshNow')}
             </button>
           </div>
 
@@ -150,10 +194,10 @@ export function SettingsModal({
               htmlFor="settings-server-url"
               className="text-xs font-semibold uppercase tracking-wider text-zinc-400 flex items-center gap-1.5"
             >
-              <Server className="w-3.5 h-3.5" /> Backend Server URL
+              <Server className="w-3.5 h-3.5" /> {t('settings.serverUrl')}
             </label>
             <p className="text-xs text-zinc-500">
-              Active endpoint:{' '}
+              {t('settings.activeEndpoint')}{' '}
               <code className="text-zinc-300">{resolvedApiBaseUrl}</code>
             </p>
             <div className="flex gap-2">
@@ -169,7 +213,7 @@ export function SettingsModal({
                 type="submit"
                 className="px-3 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-medium text-zinc-100 cursor-pointer"
               >
-                Save
+                {t('common.save')}
               </button>
               {apiBaseUrlOverride && (
                 <button
@@ -177,7 +221,7 @@ export function SettingsModal({
                   onClick={() => void handleResetServer()}
                   className="px-3 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-xs text-zinc-400 cursor-pointer"
                 >
-                  Reset
+                  {t('common.reset')}
                 </button>
               )}
             </div>
@@ -203,7 +247,7 @@ export function SettingsModal({
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 text-xs font-semibold cursor-pointer"
             >
               <LogOut className="w-3.5 h-3.5" />
-              Sign Out
+              {t('common.signOut')}
             </button>
           </div>
         </div>

@@ -1,4 +1,4 @@
-import { format, isToday, isYesterday, parseISO } from 'date-fns';
+import { isToday, isYesterday, parseISO } from 'date-fns';
 import {
   BookOpenCheck,
   Calendar,
@@ -8,6 +8,8 @@ import {
   Trash2,
 } from 'lucide-react';
 import type { WatchItem } from '@watchbook/shared';
+import { useI18n } from '../context/I18nContext';
+import { formatCalendarDate, type ResolvedLanguage } from '../lib/i18n';
 import { MediaPoster } from './MediaPoster';
 
 interface WatchedDiaryProps {
@@ -24,16 +26,21 @@ function getItemDateKey(item: WatchItem): string {
   return raw.slice(0, 10);
 }
 
-function formatCalendarDayHeader(dateKey: string): {
+function formatCalendarDayHeader(
+  dateKey: string,
+  lang: ResolvedLanguage,
+  fallbackLabel: string,
+): {
   label: string;
-  badge?: string;
+  badgeType?: 'today' | 'yesterday';
 } {
-  if (dateKey === '0000-00-00') return { label: 'Recently watched' };
+  if (dateKey === '0000-00-00') return { label: fallbackLabel };
   try {
     const parsed = parseISO(dateKey);
-    const formatted = format(parsed, 'EEEE, MMM d, yyyy');
-    if (isToday(parsed)) return { label: formatted, badge: 'Today' };
-    if (isYesterday(parsed)) return { label: formatted, badge: 'Yesterday' };
+    const formatted = formatCalendarDate(parsed, lang, true);
+    if (isToday(parsed)) return { label: formatted, badgeType: 'today' };
+    if (isYesterday(parsed))
+      return { label: formatted, badgeType: 'yesterday' };
     return { label: formatted };
   } catch {
     return { label: dateKey };
@@ -47,6 +54,8 @@ export function WatchedDiary({
   onEdit,
   onDelete,
 }: WatchedDiaryProps) {
+  const { t, language } = useI18n();
+
   if (items.length === 0) {
     return (
       <section className="rounded-2xl bg-[#161922] border border-zinc-800/80 p-10 text-center space-y-3">
@@ -54,11 +63,10 @@ export function WatchedDiary({
           <BookOpenCheck className="w-6 h-6" />
         </div>
         <h2 className="text-base font-semibold text-zinc-100">
-          Watched Diary is Empty
+          {t('diary.emptyTitle')}
         </h2>
         <p className="text-sm text-zinc-400 max-w-md mx-auto">
-          When you finish a movie or series from your queue, it moves here
-          grouped by calendar date — newest days at the top.
+          {t('diary.emptyDesc')}
         </p>
       </section>
     );
@@ -88,15 +96,25 @@ export function WatchedDiary({
         <div className="flex items-center gap-2">
           <BookOpenCheck className="w-4 h-4 text-emerald-400" />
           <h2 className="text-base font-semibold text-zinc-100">
-            Watched Diary ({items.length})
+            {t('diary.title', { count: items.length })}
           </h2>
         </div>
-        <span className="text-xs text-zinc-500">Newest first</span>
+        <span className="text-xs text-zinc-500">{t('diary.newestFirst')}</span>
       </div>
 
       <div className="space-y-5">
         {groups.map((group) => {
-          const header = formatCalendarDayHeader(group.dateKey);
+          const header = formatCalendarDayHeader(
+            group.dateKey,
+            language,
+            t('diary.recentlyWatched'),
+          );
+          const badgeLabel =
+            header.badgeType === 'today'
+              ? t('common.today')
+              : header.badgeType === 'yesterday'
+                ? t('common.yesterday')
+                : undefined;
           return (
             <div key={group.dateKey} className="space-y-2.5">
               <div className="flex items-center gap-2 px-1">
@@ -104,15 +122,15 @@ export function WatchedDiary({
                 <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
                   {header.label}
                 </h3>
-                {header.badge && (
+                {badgeLabel && (
                   <span
                     className={`px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase ${
-                      header.badge === 'Today'
+                      header.badgeType === 'today'
                         ? 'bg-amber-500 text-zinc-950'
                         : 'bg-zinc-800 text-zinc-300'
                     }`}
                   >
-                    {header.badge}
+                    {badgeLabel}
                   </span>
                 )}
               </div>
@@ -150,8 +168,10 @@ export function WatchedDiary({
                         )}
                       </div>
 
-                      <p className="text-xs text-zinc-400 capitalize">
-                        {item.mediaType}
+                      <p className="text-xs text-zinc-400">
+                        {item.mediaType === 'series'
+                          ? t('common.series')
+                          : t('common.movie')}
                         {item.mediaType === 'series' && item.seriesProgress
                           ? ` · S${String(item.seriesProgress.currentSeason).padStart(2, '0')}E${String(item.seriesProgress.currentEpisode).padStart(2, '0')}`
                           : ''}
@@ -173,7 +193,9 @@ export function WatchedDiary({
                         className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs font-medium text-amber-300 border border-zinc-700 disabled:opacity-40 cursor-pointer"
                       >
                         <RotateCcw className="w-3.5 h-3.5" />
-                        <span className="hidden sm:inline">Reopen</span>
+                        <span className="hidden sm:inline">
+                          {t('diary.reopen')}
+                        </span>
                       </button>
 
                       <button

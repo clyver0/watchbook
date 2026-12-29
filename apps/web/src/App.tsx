@@ -22,6 +22,7 @@ import type {
   WatchItem,
 } from '@watchbook/shared';
 import { useAuth } from './context/AuthContext';
+import { useI18n } from './context/I18nContext';
 import { useCoupleSync } from './hooks/useCoupleSync';
 import { usePwaInstall } from './hooks/usePwaInstall';
 import { useWatchlist } from './hooks/useWatchlist';
@@ -42,6 +43,7 @@ import { InstallAppModal } from './components/InstallAppModal';
 export function App() {
   const { isLoading, user, activeTeam, activeTeamId, country, refreshAuth } =
     useAuth();
+  const { t } = useI18n();
 
   const [activeTab, setActiveTab] = useState<
     'queue' | 'discover' | 'calendar' | 'diary'
@@ -80,7 +82,7 @@ export function App() {
     return (
       <div className="min-h-screen bg-[#0d0f14] flex flex-col items-center justify-center gap-3 text-zinc-400">
         <Loader2 className="w-7 h-7 animate-spin text-amber-400" />
-        <p className="text-sm">Loading Watchbook...</p>
+        <p className="text-sm">{t('common.loadingWatchbook')}</p>
       </div>
     );
   }
@@ -222,10 +224,10 @@ export function App() {
                   )}
                   <span className="hidden xs:inline">
                     {sync.connectionState === 'live'
-                      ? 'Live'
+                      ? t('sync.live')
                       : sync.connectionState === 'connecting'
-                        ? 'Syncing'
-                        : 'Offline'}
+                        ? t('sync.syncing')
+                        : t('sync.offline')}
                   </span>
                 </span>
               </div>
@@ -248,7 +250,7 @@ export function App() {
                     : 'text-zinc-400 hover:text-zinc-200'
                 }`}
               >
-                Queue ({watchlist.activeItems.length})
+                {t('nav.queue', { count: watchlist.activeItems.length })}
               </button>
               <button
                 type="button"
@@ -259,7 +261,7 @@ export function App() {
                     : 'text-zinc-400 hover:text-zinc-200'
                 }`}
               >
-                Library
+                {t('nav.library')}
               </button>
               <button
                 type="button"
@@ -270,7 +272,7 @@ export function App() {
                     : 'text-zinc-400 hover:text-zinc-200'
                 }`}
               >
-                Calendar
+                {t('nav.calendar')}
               </button>
               <button
                 type="button"
@@ -281,7 +283,7 @@ export function App() {
                     : 'text-zinc-400 hover:text-zinc-200'
                 }`}
               >
-                Diary ({watchlist.completedItems.length})
+                {t('nav.diary', { count: watchlist.completedItems.length })}
               </button>
             </nav>
 
@@ -291,7 +293,7 @@ export function App() {
               className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 font-semibold text-xs transition-colors cursor-pointer"
             >
               <Plus className="w-4 h-4" />
-              Add Title
+              {t('nav.addTitle')}
             </button>
 
             {!pwa.isNative && (
@@ -355,29 +357,27 @@ export function App() {
         {sync.isRefreshingDaily && (
           <div className="flex items-center gap-2 text-xs text-zinc-400 px-1">
             <RefreshCw className="w-3.5 h-3.5 animate-spin text-amber-400" />
-            Checking today&apos;s episodes &amp; {country} streaming availability...
+            {t('sync.refreshingDaily', { country })}
           </div>
         )}
 
         {watchlist.isLoading ? (
           <div className="py-16 flex flex-col items-center justify-center gap-3 text-zinc-400">
             <Loader2 className="w-6 h-6 animate-spin text-amber-400" />
-            <span className="text-sm">Loading shared watchlist...</span>
+            <span className="text-sm">{t('common.loadingWatchlist')}</span>
           </div>
         ) : watchlist.isError ? (
           <div
             role="alert"
             className="rounded-2xl bg-rose-500/10 border border-rose-500/30 p-6 text-center space-y-3"
           >
-            <p className="text-sm text-rose-200">
-              Could not load watchlist from server.
-            </p>
+            <p className="text-sm text-rose-200">{t('common.loadError')}</p>
             <button
               type="button"
               onClick={() => void watchlist.refetch()}
               className="px-4 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 text-xs font-semibold text-rose-200"
             >
-              Retry
+              {t('common.retry')}
             </button>
           </div>
         ) : activeTab === 'queue' ? (
@@ -445,7 +445,7 @@ export function App() {
           }`}
         >
           <ListOrdered className="w-5 h-5" />
-          Queue ({watchlist.activeItems.length})
+          {t('nav.queue', { count: watchlist.activeItems.length })}
         </button>
 
         <button
@@ -456,7 +456,7 @@ export function App() {
           }`}
         >
           <Compass className="w-5 h-5" />
-          Library
+          {t('nav.library')}
         </button>
 
         <button
@@ -465,7 +465,7 @@ export function App() {
           className="flex items-center gap-1 px-3 py-2 rounded-full bg-amber-500 text-zinc-950 font-semibold text-xs shadow-lg shadow-amber-500/20"
         >
           <Plus className="w-4 h-4" />
-          Add
+          {t('nav.add')}
         </button>
 
         <button
@@ -476,7 +476,7 @@ export function App() {
           }`}
         >
           <CalendarDays className="w-5 h-5" />
-          Calendar
+          {t('nav.calendar')}
         </button>
 
         <button
@@ -487,7 +487,7 @@ export function App() {
           }`}
         >
           <BookOpenCheck className="w-5 h-5" />
-          Diary ({watchlist.completedItems.length})
+          {t('nav.diary', { count: watchlist.completedItems.length })}
         </button>
       </nav>
 
