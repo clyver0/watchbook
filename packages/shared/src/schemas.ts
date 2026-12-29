@@ -315,7 +315,56 @@ export const MediaDiscoverSortSchema = z.enum([
   'newest',
   'oldest',
   'title',
+  'awards',
+  'runtime_asc',
+  'runtime_desc',
 ]);
+
+export const MediaPersonRoleSchema = z.enum([
+  'any',
+  'director',
+  'cast',
+  'writer',
+]);
+
+export const MediaAwardFilterSchema = z.enum([
+  'any_award',
+  'oscar_winner',
+  'oscar_nominated',
+  'golden_globe',
+  'emmy',
+  'bafta',
+  'highly_awarded',
+]);
+
+export const AwardsSummarySchema = z.object({
+  oscarWins: z.number().int().min(0),
+  oscarNominations: z.number().int().min(0),
+  emmyWins: z.number().int().min(0),
+  emmyNominations: z.number().int().min(0),
+  goldenGlobeWins: z.number().int().min(0),
+  goldenGlobeNominations: z.number().int().min(0),
+  baftaWins: z.number().int().min(0),
+  baftaNominations: z.number().int().min(0),
+  totalWins: z.number().int().min(0),
+  totalNominations: z.number().int().min(0),
+  highlight: z.string().optional(),
+});
+
+export const PersonSuggestionSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  knownFor: z.string().optional(),
+  imageUrl: z.string().optional(),
+  source: z.enum(['imdb', 'tmdb']),
+});
+
+export const MediaImageSchema = z.object({
+  url: z.string().min(1),
+  thumbUrl: z.string().optional(),
+  kind: z.enum(['backdrop', 'still', 'poster']),
+  caption: z.string().optional(),
+});
 
 export const MediaSearchResultSchema = z.object({
   mediaType: MediaTypeSchema,
@@ -323,6 +372,7 @@ export const MediaSearchResultSchema = z.object({
   year: z.number().int().optional(),
   posterUrl: z.string().optional(),
   backgroundUrl: z.string().optional(),
+  images: z.array(MediaImageSchema).optional(),
   overview: z.string().optional(),
   genres: z.array(z.string()).optional(),
   imdbRating: z.number().min(0).max(10).optional(),
@@ -331,8 +381,10 @@ export const MediaSearchResultSchema = z.object({
   trailerYoutubeId: z.string().optional(),
   director: z.array(z.string()).optional(),
   cast: z.array(z.string()).optional(),
+  writer: z.array(z.string()).optional(),
   country: z.string().optional(),
   awards: z.string().optional(),
+  awardsSummary: AwardsSummarySchema.optional(),
   externalIds: ExternalIdsSchema,
   source: z.string().min(1),
 });
@@ -341,6 +393,12 @@ export const MediaSearchResponseSchema = z.object({
   query: z.string(),
   type: MediaSearchTypeSchema,
   results: z.array(MediaSearchResultSchema),
+  people: z.array(PersonSuggestionSchema).optional(),
+});
+
+export const MediaPeopleSearchResponseSchema = z.object({
+  query: z.string(),
+  people: z.array(PersonSuggestionSchema),
 });
 
 export const MediaDiscoverResponseSchema = z.object({
@@ -349,6 +407,44 @@ export const MediaDiscoverResponseSchema = z.object({
   hasMore: z.boolean(),
   availableGenres: z.array(z.string()),
   totalCandidates: z.number().int().min(0),
+  people: z.array(PersonSuggestionSchema).optional(),
+});
+
+export const AiParsedFiltersSchema = z.object({
+  mediaType: MediaSearchTypeSchema.optional(),
+  genres: z.array(z.string().min(1)).max(6).default([]),
+  excludeGenres: z.array(z.string().min(1)).max(6).default([]),
+  person: z.string().trim().min(1).max(80).optional(),
+  personRole: MediaPersonRoleSchema.optional(),
+  award: MediaAwardFilterSchema.optional(),
+  yearFrom: z.number().int().min(1880).max(2100).optional(),
+  yearTo: z.number().int().min(1880).max(2100).optional(),
+  minRating: z.number().min(0).max(10).optional(),
+  minRuntime: z.number().int().min(1).max(600).optional(),
+  maxRuntime: z.number().int().min(1).max(600).optional(),
+  country: z.string().trim().min(2).max(60).optional(),
+  sort: MediaDiscoverSortSchema.optional(),
+  residualQuery: z.string().trim().max(120).default(''),
+});
+
+export const AiFilterChipSchema = z.object({
+  id: z.string().min(1),
+  field: z.string().min(1),
+  label: z.string().min(1),
+  value: z.string(),
+});
+
+export const AiParseFiltersRequestSchema = z.object({
+  query: z.string().trim().min(1).max(300),
+  locale: z.enum(['pt-BR', 'en']).default('pt-BR'),
+  currentType: MediaSearchTypeSchema.optional(),
+});
+
+export const AiParseFiltersResponseSchema = z.object({
+  source: z.enum(['llm', 'deterministic']),
+  provider: z.enum(['gemini', 'openai']).optional(),
+  filters: AiParsedFiltersSchema,
+  chips: z.array(AiFilterChipSchema),
 });
 
 export const RefreshDailyRequestSchema = z.object({

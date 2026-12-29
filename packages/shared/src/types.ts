@@ -4,8 +4,13 @@ import {
   AcceptInviteResponseSchema,
   AddWatchItemRequestSchema,
   AddWatchItemResponseSchema,
+  AiFilterChipSchema,
+  AiParsedFiltersSchema,
+  AiParseFiltersRequestSchema,
+  AiParseFiltersResponseSchema,
   AuthMeResponseSchema,
   AuthResponseSchema,
+  AwardsSummarySchema,
   CreateInviteRequestSchema,
   CreateInviteResponseSchema,
   CreateTeamRequestSchema,
@@ -15,8 +20,12 @@ import {
   ExternalIdsSchema,
   IsoDateStringSchema,
   LoginRequestSchema,
+  MediaAwardFilterSchema,
   MediaDiscoverResponseSchema,
   MediaDiscoverSortSchema,
+  MediaImageSchema,
+  MediaPeopleSearchResponseSchema,
+  MediaPersonRoleSchema,
   MediaRefreshInfoSchema,
   MediaSearchResponseSchema,
   MediaSearchResultSchema,
@@ -25,6 +34,7 @@ import {
   MonetizationTypeSchema,
   MovieProgressSchema,
   NextEpisodeInfoSchema,
+  PersonSuggestionSchema,
   RefreshDailyRequestSchema,
   RefreshDailyResponseSchema,
   RegisterRequestSchema,
@@ -100,9 +110,21 @@ export type ReorderWatchlistResponse = z.infer<typeof ReorderWatchlistResponseSc
 export type DeleteWatchItemResponse = z.infer<typeof DeleteWatchItemResponseSchema>;
 export type MediaSearchType = z.infer<typeof MediaSearchTypeSchema>;
 export type MediaDiscoverSort = z.infer<typeof MediaDiscoverSortSchema>;
+export type MediaPersonRole = z.infer<typeof MediaPersonRoleSchema>;
+export type MediaAwardFilter = z.infer<typeof MediaAwardFilterSchema>;
+export type AwardsSummary = z.infer<typeof AwardsSummarySchema>;
+export type PersonSuggestion = z.infer<typeof PersonSuggestionSchema>;
+export type MediaImage = z.infer<typeof MediaImageSchema>;
 export type MediaSearchResult = z.infer<typeof MediaSearchResultSchema>;
 export type MediaSearchResponse = z.infer<typeof MediaSearchResponseSchema>;
+export type MediaPeopleSearchResponse = z.infer<
+  typeof MediaPeopleSearchResponseSchema
+>;
 export type MediaDiscoverResponse = z.infer<typeof MediaDiscoverResponseSchema>;
+export type AiParsedFilters = z.infer<typeof AiParsedFiltersSchema>;
+export type AiFilterChip = z.infer<typeof AiFilterChipSchema>;
+export type AiParseFiltersRequest = z.infer<typeof AiParseFiltersRequestSchema>;
+export type AiParseFiltersResponse = z.infer<typeof AiParseFiltersResponseSchema>;
 export type RefreshDailyRequest = z.infer<typeof RefreshDailyRequestSchema>;
 export type RefreshDailyResponse = z.infer<typeof RefreshDailyResponseSchema>;
 export type SyncTicketRequest = z.infer<typeof SyncTicketRequestSchema>;
