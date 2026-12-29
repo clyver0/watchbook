@@ -51,6 +51,8 @@ jobs:
         run: npm run build:capacitor -w @watchbook/web
 
       - name: Sync Capacitor Android project
+        env:
+          CAPACITOR_SERVER_URL: ${{ vars.CAPACITOR_SERVER_URL || 'https://watchbook.clyver-watchbook.workers.dev' }}
         run: npm run cap:sync -w @watchbook/web
 
       - name: Prepare Android signing keystore
