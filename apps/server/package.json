@@ -1,0 +1,22 @@
+{
+  "name": "@watchbook/server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "dev": "node --watch --experimental-strip-types src/index.ts",
+    "start": "node dist/index.js",
+    "test": "vitest run tests --reporter=dot"
+  },
+  "dependencies": {
+    "@hono/node-server": "^1.13.7",
+    "@libsql/client": "^0.14.0",
+    "@watchbook/shared": "*",
+    "hono": "^4.6.16",
+    "jose": "^5.9.6",
+    "zod": "^3.24.1"
+  }
+}

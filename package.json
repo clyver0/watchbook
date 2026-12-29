@@ -1,0 +1,26 @@
+{
+  "name": "watchbook",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "build:shared": "npm run build -w @watchbook/shared",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "vitest run --reporter=dot",
+    "build:server": "npm run build -w @watchbook/server",
+    "build:web": "npm run build -w @watchbook/web",
+    "build:capacitor": "npm run build:capacitor -w @watchbook/web",
+    "deploy": "npm run build:shared && npm run build:web && npx wrangler deploy"
+  },
+  "devDependencies": {
+    "@testing-library/react": "^16.3.3",
+    "@types/node": "^22.10.2",
+    "jsdom": "^28.1.0",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8",
+    "wrangler": "^4.172.1"
+  }
+}

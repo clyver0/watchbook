@@ -1,0 +1,110 @@
+import { z } from 'zod';
+import {
+  AcceptInviteRequestSchema,
+  AcceptInviteResponseSchema,
+  AddWatchItemRequestSchema,
+  AddWatchItemResponseSchema,
+  AuthMeResponseSchema,
+  AuthResponseSchema,
+  CreateInviteRequestSchema,
+  CreateInviteResponseSchema,
+  CreateTeamRequestSchema,
+  DeleteWatchItemResponseSchema,
+  EpisodePointerSchema,
+  EpisodeReleaseStatusSchema,
+  ExternalIdsSchema,
+  IsoDateStringSchema,
+  LoginRequestSchema,
+  MediaDiscoverResponseSchema,
+  MediaDiscoverSortSchema,
+  MediaRefreshInfoSchema,
+  MediaSearchResponseSchema,
+  MediaSearchResultSchema,
+  MediaSearchTypeSchema,
+  MediaTypeSchema,
+  MonetizationTypeSchema,
+  MovieProgressSchema,
+  NextEpisodeInfoSchema,
+  RefreshDailyRequestSchema,
+  RefreshDailyResponseSchema,
+  RegisterRequestSchema,
+  ReorderWatchlistRequestSchema,
+  ReorderWatchlistResponseSchema,
+  SchedulePrefsSchema,
+  SeasonSummarySchema,
+  SeriesProgressSchema,
+  SyncEventSchema,
+  SyncEventTypeSchema,
+  SyncTicketRequestSchema,
+  SyncTicketResponseSchema,
+  TeamInviteSchema,
+  TeamMemberRoleSchema,
+  TeamMemberSchema,
+  TeamResponseSchema,
+  TeamsListResponseSchema,
+  TeamSummarySchema,
+  UpdateSchedulePrefsRequestSchema,
+  UpdateWatchItemRequestSchema,
+  UpdateWatchItemResponseSchema,
+  UserSchema,
+  VersionConflictResponseSchema,
+  WatchItemSchema,
+  WatchlistResponseSchema,
+  WatchProviderSchema,
+  WatchStatusSchema,
+} from './schemas.js';
+
+export type MediaType = z.infer<typeof MediaTypeSchema>;
+export type WatchStatus = z.infer<typeof WatchStatusSchema>;
+export type EpisodeReleaseStatus = z.infer<typeof EpisodeReleaseStatusSchema>;
+export type MonetizationType = z.infer<typeof MonetizationTypeSchema>;
+export type IsoDateString = z.infer<typeof IsoDateStringSchema>;
+export type ExternalIds = z.infer<typeof ExternalIdsSchema>;
+export type MovieProgress = z.infer<typeof MovieProgressSchema>;
+export type SchedulePrefs = z.infer<typeof SchedulePrefsSchema>;
+export type UpdateSchedulePrefsRequest = z.infer<
+  typeof UpdateSchedulePrefsRequestSchema
+>;
+export type SeasonSummary = z.infer<typeof SeasonSummarySchema>;
+export type EpisodePointer = z.infer<typeof EpisodePointerSchema>;
+export type SeriesProgress = z.infer<typeof SeriesProgressSchema>;
+export type NextEpisodeInfo = z.infer<typeof NextEpisodeInfoSchema>;
+export type WatchProvider = z.infer<typeof WatchProviderSchema>;
+export type MediaRefreshInfo = z.infer<typeof MediaRefreshInfoSchema>;
+export type WatchItem = z.infer<typeof WatchItemSchema>;
+export type TeamMemberRole = z.infer<typeof TeamMemberRoleSchema>;
+export type TeamMember = z.infer<typeof TeamMemberSchema>;
+export type TeamSummary = z.infer<typeof TeamSummarySchema>;
+export type SyncEventType = z.infer<typeof SyncEventTypeSchema>;
+export type SyncEvent = z.infer<typeof SyncEventSchema>;
+export type User = z.infer<typeof UserSchema>;
+export type RegisterRequest = z.infer<typeof RegisterRequestSchema>;
+export type LoginRequest = z.infer<typeof LoginRequestSchema>;
+export type AuthResponse = z.infer<typeof AuthResponseSchema>;
+export type AuthMeResponse = z.infer<typeof AuthMeResponseSchema>;
+export type CreateTeamRequest = z.infer<typeof CreateTeamRequestSchema>;
+export type TeamResponse = z.infer<typeof TeamResponseSchema>;
+export type TeamsListResponse = z.infer<typeof TeamsListResponseSchema>;
+export type CreateInviteRequest = z.infer<typeof CreateInviteRequestSchema>;
+export type TeamInvite = z.infer<typeof TeamInviteSchema>;
+export type CreateInviteResponse = z.infer<typeof CreateInviteResponseSchema>;
+export type AcceptInviteRequest = z.infer<typeof AcceptInviteRequestSchema>;
+export type AcceptInviteResponse = z.infer<typeof AcceptInviteResponseSchema>;
+export type AddWatchItemRequest = z.infer<typeof AddWatchItemRequestSchema>;
+export type UpdateWatchItemRequest = z.infer<typeof UpdateWatchItemRequestSchema>;
+export type ReorderWatchlistRequest = z.infer<typeof ReorderWatchlistRequestSchema>;
+export type WatchlistResponse = z.infer<typeof WatchlistResponseSchema>;
+export type AddWatchItemResponse = z.infer<typeof AddWatchItemResponseSchema>;
+export type UpdateWatchItemResponse = z.infer<typeof UpdateWatchItemResponseSchema>;
+export type ReorderWatchlistResponse = z.infer<typeof ReorderWatchlistResponseSchema>;
+export type DeleteWatchItemResponse = z.infer<typeof DeleteWatchItemResponseSchema>;
+export type MediaSearchType = z.infer<typeof MediaSearchTypeSchema>;
+export type MediaDiscoverSort = z.infer<typeof MediaDiscoverSortSchema>;
+export type MediaSearchResult = z.infer<typeof MediaSearchResultSchema>;
+export type MediaSearchResponse = z.infer<typeof MediaSearchResponseSchema>;
+export type MediaDiscoverResponse = z.infer<typeof MediaDiscoverResponseSchema>;
+export type RefreshDailyRequest = z.infer<typeof RefreshDailyRequestSchema>;
+export type RefreshDailyResponse = z.infer<typeof RefreshDailyResponseSchema>;
+export type SyncTicketRequest = z.infer<typeof SyncTicketRequestSchema>;
+export type SyncTicketResponse = z.infer<typeof SyncTicketResponseSchema>;
+export type VersionConflictResponse = z.infer<typeof VersionConflictResponseSchema>;

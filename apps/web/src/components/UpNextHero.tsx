@@ -1,0 +1,468 @@
+import {
+  ArrowRightLeft,
+  Calendar,
+  CheckCircle2,
+  Clock,
+  ExternalLink,
+  Film,
+  Minus,
+  Pencil,
+  Plus,
+  RotateCcw,
+  Tv,
+} from 'lucide-react';
+import {
+  compareEpisodePointers,
+  getSeriesEpisodeBounds,
+  isSeriesCaughtUp,
+  stepSeriesEpisode,
+  stepSeriesSeason,
+  type UpdateWatchItemRequest,
+  type WatchItem,
+} from '@watchbook/shared';
+import {
+  dedupeProviders,
+  formatEpisodeCode,
+  getEpisodeStatusBadge,
+  getMonetizationLabel,
+  getMonetizationPillClass,
+} from '../lib/mediaHelpers';
+import { MediaPoster } from './MediaPoster';
+
+interface UpNextHeroProps {
+  item: WatchItem | undefined;
+  hasNextInQueue?: boolean;
+  nextItemTitle?: string;
+  isBusy: boolean;
+  onComplete: (item: WatchItem) => void;
+  onEdit: (item: WatchItem) => void;
+  onQuickUpdateProgress: (
+    item: WatchItem,
+    patch: UpdateWatchItemRequest,
+  ) => void;
+  onWatchEpisodeAndRotate?: (
+    item: WatchItem,
+    patch: UpdateWatchItemRequest | null,
+  ) => void;
+  onOpenSearch: () => void;
+}
+
+function formatCode(season: number, episode: number): string {
+  return `S${String(season).padStart(2, '0')}E${String(episode).padStart(2, '0')}`;
+}
+
+export function UpNextHero({
+  item,
+  hasNextInQueue = false,
+  nextItemTitle,
+  isBusy,
+  onComplete,
+  onEdit,
+  onQuickUpdateProgress,
+  onWatchEpisodeAndRotate,
+  onOpenSearch,
+}: UpNextHeroProps) {
+  if (!item) {
+    return (
+      <section className="rounded-2xl bg-gradient-to-br from-[#161922] to-[#12151d] border border-zinc-800/80 p-8 text-center space-y-4">
+        <div className="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-amber-500/10 text-amber-400 border border-amber-500/20">
+          <Film className="w-6 h-6" />
+        </div>
+        <div className="space-y-1">
+          <h2 className="text-lg font-semibold text-zinc-100">
+            Your Queue is Empty
+          </h2>
+          <p className="text-sm text-zinc-400 max-w-md mx-auto">
+            Search for a movie or series to pick what you&apos;re watching next
+            together.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={onOpenSearch}
+          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 font-semibold text-sm transition-colors cursor-pointer"
+        >
+          <Plus className="w-4 h-4" />
+          Add Movie or Series
+        </button>
+      </section>
+    );
+  }
+
+  const nextEp = item.mediaInfo?.nextEpisode;
+  const epBadge = getEpisodeStatusBadge(nextEp?.releaseStatus);
+  const epCode = formatEpisodeCode(nextEp);
+  const providers = dedupeProviders(item.mediaInfo?.watchProviders);
+  const fallbackSearchUrl = item.mediaInfo?.fallbackSearchUrl;
+
+  const currentSeason = Math.max(1, item.seriesProgress?.currentSeason ?? 1);
+  const currentEpisode = Math.max(0, item.seriesProgress?.currentEpisode ?? 0);
+  const watchedMinutes = item.movieProgress?.watchedMinutes ?? 0;
+  const totalMinutes = item.movieProgress?.totalMinutes;
+
+  const seriesBounds =
+    item.mediaType === 'series' ? getSeriesEpisodeBounds(nextEp) : null;
+  const caughtUp =
+    item.mediaType === 'series'
+      ? isSeriesCaughtUp(item.seriesProgress, nextEp)
+      : false;
+
+  const forwardStep =
+    item.mediaType === 'series'
+      ? stepSeriesEpisode(item.seriesProgress, 1, nextEp)
+      : null;
+  const backwardStep =
+    item.mediaType === 'series'
+      ? stepSeriesEpisode(item.seriesProgress, -1, nextEp)
+      : null;
+  const nextSeasonStep =
+    item.mediaType === 'series'
+      ? stepSeriesSeason(item.seriesProgress, nextEp)
+      : null;
+
+  const isOverMaxReleased =
+    item.mediaType === 'series' &&
+    seriesBounds?.maxReleased !== null &&
+    seriesBounds?.maxReleased !== undefined &&
+    compareEpisodePointers(
+      { season: currentSeason, episode: currentEpisode },
+      seriesBounds.maxReleased,
+    ) > 0;
+
+  const handleBumpEpisode = () => {
+    if (!forwardStep || forwardStep.blocked) return;
+    onQuickUpdateProgress(item, {
+      status: 'watching',
+      seriesProgress: forwardStep.progress,
+    });
+  };
+
+  const handleUndoEpisode = () => {
+    if (!backwardStep || backwardStep.blocked) return;
+    onQuickUpdateProgress(item, {
+      status:
+        backwardStep.progress.currentSeason === 1 &&
+        backwardStep.progress.currentEpisode === 0
+          ? 'queued'
+          : 'watching',
+      seriesProgress: backwardStep.progress,
+    });
+  };
+
+  const handleClampToLatest = () => {
+    if (!seriesBounds?.maxReleased) return;
+    onQuickUpdateProgress(item, {
+      status:
+        seriesBounds.maxReleased.episode === 0 ? 'queued' : 'watching',
+      seriesProgress: {
+        currentSeason: seriesBounds.maxReleased.season,
+        currentEpisode: seriesBounds.maxReleased.episode,
+        watchedEpisodes: item.seriesProgress?.watchedEpisodes,
+        totalEpisodes:
+          nextEp?.totalEpisodes ?? item.seriesProgress?.totalEpisodes,
+      },
+    });
+  };
+
+  const handleBumpSeason = () => {
+    if (!nextSeasonStep || nextSeasonStep.blocked) return;
+    onQuickUpdateProgress(item, {
+      status: 'watching',
+      seriesProgress: nextSeasonStep.progress,
+    });
+  };
+
+  const handleWatchAndRotate = () => {
+    if (!onWatchEpisodeAndRotate) return;
+    if (forwardStep && !forwardStep.blocked) {
+      onWatchEpisodeAndRotate(item, {
+        status: 'watching',
+        seriesProgress: forwardStep.progress,
+      });
+    } else {
+      onWatchEpisodeAndRotate(item, null);
+    }
+  };
+
+  const handleBumpMinutes = (delta: number) => {
+    const nextMin = Math.max(0, watchedMinutes + delta);
+    onQuickUpdateProgress(item, {
+      status: nextMin > 0 ? 'watching' : 'queued',
+      movieProgress: {
+        watchedMinutes: nextMin,
+        totalMinutes,
+      },
+    });
+  };
+
+  const seasonInfo = seriesBounds?.seasonsByNumber.get(currentSeason);
+
+  return (
+    <section
+      aria-label="Up Next"
+      className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#1b1f2b] via-[#161922] to-[#12141c] border border-amber-500/25 shadow-xl shadow-black/40 p-5 sm:p-6"
+    >
+      <div className="flex flex-col sm:flex-row gap-5">
+        {/* Poster */}
+        <MediaPoster
+          src={item.posterUrl}
+          title={item.title}
+          mediaType={item.mediaType}
+          year={item.year}
+          size="lg"
+          decorative={false}
+          className="shrink-0 w-28 sm:w-36 aspect-[2/3] rounded-xl self-start shadow-lg"
+        />
+
+        {/* Details */}
+        <div className="flex-1 min-w-0 flex flex-col justify-between space-y-4">
+          <div className="space-y-2.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold uppercase tracking-wider bg-amber-500 text-zinc-950">
+                Up Next #1
+              </span>
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-zinc-800/90 text-zinc-300 border border-zinc-700/70">
+                {item.mediaType === 'series' ? (
+                  <>
+                    <Tv className="w-3 h-3 text-amber-400" /> Series
+                  </>
+                ) : (
+                  <>
+                    <Film className="w-3 h-3 text-amber-400" /> Movie
+                  </>
+                )}
+                {item.year ? ` · ${item.year}` : ''}
+              </span>
+
+              {item.mediaType === 'series' && (
+                <span
+                  className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium ${epBadge.className}`}
+                >
+                  <Calendar className="w-3 h-3" />
+                  {epBadge.label}
+                  {epCode ? ` · ${epCode}` : ''}
+                  {nextEp?.airDate ? ` (${nextEp.airDate})` : ''}
+                </span>
+              )}
+            </div>
+
+            <div>
+              <h2 className="text-xl sm:text-2xl font-bold text-zinc-100 leading-tight">
+                {item.title}
+              </h2>
+              {nextEp?.title && (
+                <p className="text-xs text-amber-300/90 mt-1">
+                  Next/Latest Episode: &ldquo;{nextEp.title}&rdquo;
+                </p>
+              )}
+              {item.overview && (
+                <p className="text-xs sm:text-sm text-zinc-400 mt-1.5 line-clamp-2">
+                  {item.overview}
+                </p>
+              )}
+              {item.notes && (
+                <p className="text-xs text-zinc-300 bg-zinc-900/70 border border-zinc-800 rounded-lg px-3 py-1.5 mt-2">
+                  Note: {item.notes}
+                </p>
+              )}
+            </div>
+
+            {/* Progress Controls */}
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              {item.mediaType === 'series' ? (
+                <>
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#0d0f14] border border-zinc-800 text-xs font-medium text-zinc-200">
+                    {currentEpisode === 0
+                      ? 'Not started'
+                      : `Watched ${formatCode(currentSeason, currentEpisode)}`}
+                    {seasonInfo && seasonInfo.episodeCount > 0 && currentEpisode > 0
+                      ? ` / ${seasonInfo.episodeCount} eps`
+                      : ''}
+                  </span>
+
+                  <button
+                    type="button"
+                    disabled={isBusy || !backwardStep || backwardStep.blocked}
+                    onClick={handleUndoEpisode}
+                    aria-label="Revert 1 episode"
+                    title="Undo last episode (-1 Ep)"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-zinc-800/80 hover:bg-zinc-700 disabled:opacity-40 text-xs font-medium text-zinc-300 border border-zinc-700/80 transition-colors cursor-pointer"
+                  >
+                    <Minus className="w-3 h-3" />1 Ep
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={isBusy || !forwardStep || forwardStep.blocked}
+                    onClick={handleBumpEpisode}
+                    title={
+                      forwardStep?.reason === 'not_aired_yet'
+                        ? 'Episode 1 has not aired yet'
+                        : forwardStep?.reason === 'caught_up'
+                          ? `Caught up to latest released episode${epCode ? ` (waiting for ${epCode})` : ''}`
+                          : 'Mark next episode watched (+1 Ep)'
+                    }
+                    className="px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 disabled:opacity-40 text-xs font-medium text-amber-300 border border-zinc-700 transition-colors cursor-pointer"
+                  >
+                    +1 Ep
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={
+                      isBusy || !nextSeasonStep || nextSeasonStep.blocked
+                    }
+                    onClick={handleBumpSeason}
+                    className="px-2.5 py-1 rounded-lg bg-zinc-800/70 hover:bg-zinc-700 disabled:opacity-40 text-xs font-medium text-zinc-300 border border-zinc-700/70 transition-colors cursor-pointer"
+                  >
+                    Next Season
+                  </button>
+
+                  {isOverMaxReleased && seriesBounds?.maxReleased && (
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={handleClampToLatest}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-xs font-medium text-rose-300 border border-rose-500/30 transition-colors cursor-pointer"
+                    >
+                      <RotateCcw className="w-3 h-3" />
+                      Reset to{' '}
+                      {seriesBounds.maxReleased.episode === 0
+                        ? 'Not started'
+                        : formatCode(
+                            seriesBounds.maxReleased.season,
+                            seriesBounds.maxReleased.episode,
+                          )}
+                    </button>
+                  )}
+
+                  {caughtUp && !isOverMaxReleased && (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/10 border border-emerald-500/25 text-[11px] font-medium text-emerald-300">
+                      {seriesBounds?.maxReleased?.episode === 0
+                        ? `Not aired yet${epCode ? ` · ${epCode}` : ''}`
+                        : nextEp?.releaseStatus === 'upcoming' && epCode
+                          ? `Caught up · Waiting for ${epCode}`
+                          : 'Caught up'}
+                    </span>
+                  )}
+                </>
+              ) : (
+                <>
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#0d0f14] border border-zinc-800 text-xs font-medium text-zinc-200">
+                    <Clock className="w-3.5 h-3.5 text-amber-400" />
+                    {watchedMinutes} min
+                    {totalMinutes ? ` / ${totalMinutes} min` : ' watched'}
+                  </span>
+                  {watchedMinutes > 0 && (
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() => handleBumpMinutes(-15)}
+                      className="px-2.5 py-1 rounded-lg bg-zinc-800/80 hover:bg-zinc-700 disabled:opacity-50 text-xs font-medium text-zinc-300 border border-zinc-700/80 transition-colors cursor-pointer"
+                    >
+                      -15 min
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    disabled={isBusy}
+                    onClick={() => handleBumpMinutes(15)}
+                    className="px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 disabled:opacity-50 text-xs font-medium text-amber-300 border border-zinc-700 transition-colors cursor-pointer"
+                  >
+                    +15 min
+                  </button>
+                </>
+              )}
+            </div>
+
+            {/* Watch Providers */}
+            {(providers.length > 0 || fallbackSearchUrl) && (
+              <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                {providers.map((p) => (
+                  <a
+                    key={`${p.shortName}-${p.monetizationType}`}
+                    href={p.link ?? fallbackSearchUrl ?? '#'}
+                    target="_blank"
+                    rel="noreferrer"
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-medium transition-opacity hover:opacity-90 ${getMonetizationPillClass(p.monetizationType)}`}
+                  >
+                    <span>{p.providerName}</span>
+                    <span className="opacity-75 text-[10px] uppercase">
+                      {getMonetizationLabel(p.monetizationType)}
+                    </span>
+                  </a>
+                ))}
+                {fallbackSearchUrl && (
+                  <a
+                    href={fallbackSearchUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-zinc-800/60 hover:bg-zinc-800 border border-zinc-700/70 text-xs text-zinc-300"
+                  >
+                    <span>Find Where to Watch</span>
+                    <ExternalLink className="w-3 h-3" />
+                  </a>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Primary Actions */}
+          <div className="flex flex-wrap items-center gap-2.5 pt-1">
+            {item.mediaType === 'series' && hasNextInQueue && onWatchEpisodeAndRotate ? (
+              <>
+                <button
+                  type="button"
+                  disabled={isBusy}
+                  onClick={handleWatchAndRotate}
+                  title={
+                    nextItemTitle
+                      ? `Moves ${nextItemTitle} to Up Next #1 while keeping ${item.title} in your queue`
+                      : 'Rotate to the next title in your queue'
+                  }
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-zinc-950 font-semibold text-sm transition-colors cursor-pointer"
+                >
+                  <ArrowRightLeft className="w-4 h-4" />
+                  {forwardStep && !forwardStep.blocked
+                    ? `Watch Ep & Next${nextItemTitle ? ` (${nextItemTitle})` : ''}`
+                    : `Rotate to Next${nextItemTitle ? ` (${nextItemTitle})` : ''}`}
+                </button>
+
+                <button
+                  type="button"
+                  disabled={isBusy}
+                  onClick={() => onComplete(item)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 disabled:opacity-50 text-emerald-300 text-sm font-medium border border-emerald-500/30 transition-colors cursor-pointer"
+                >
+                  <CheckCircle2 className="w-4 h-4" />
+                  Finish Series
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                disabled={isBusy}
+                onClick={() => onComplete(item)}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-zinc-950 font-semibold text-sm transition-colors cursor-pointer"
+              >
+                <CheckCircle2 className="w-4 h-4" />
+                {item.mediaType === 'series'
+                  ? 'Finish Series'
+                  : 'Complete & Advance'}
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => onEdit(item)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-zinc-800/90 hover:bg-zinc-700 text-zinc-200 text-sm font-medium border border-zinc-700/80 transition-colors cursor-pointer"
+            >
+              <Pencil className="w-3.5 h-3.5" />
+              Edit
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}

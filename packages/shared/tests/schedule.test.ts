@@ -1,0 +1,155 @@
+import { describe, expect, it } from 'vitest';
+import {
+  buildWatchSchedule,
+  DEFAULT_SCHEDULE_PREFS,
+  type WatchItem,
+} from '../src/index.js';
+
+function makeItem(overrides: Partial<WatchItem>): WatchItem {
+  return {
+    id: overrides.id ?? 'item-1',
+    teamId: 'team-1',
+    mediaType: overrides.mediaType ?? 'movie',
+    title: overrides.title ?? 'La La Land',
+    year: overrides.year ?? 2016,
+    externalIds: {},
+    position: overrides.position ?? 0,
+    status: overrides.status ?? 'queued',
+    version: 1,
+    addedByUserId: 'u1',
+    updatedByUserId: 'u1',
+    createdAt: '2026-12-28T09:00:00.000Z',
+    updatedAt: '2026-12-28T09:00:00.000Z',
+    completedAt: null,
+    ...overrides,
+  };
+}
+
+describe('Time-budgeted Watch Schedule planner', () => {
+  it('packs only onto enabled weekend days (Sat & Sun) and alternates series episodes with movies', () => {
+    const items: WatchItem[] = [
+      makeItem({
+        id: 'hp',
+        mediaType: 'series',
+        title: 'Harry Potter',
+        position: 0,
+        seriesProgress: { currentSeason: 1, currentEpisode: 0 },
+        mediaInfo: {
+          cacheKey: 'series:hp:BR',
+          lastCheckedDate: '2026-12-28',
+          lastCheckedAt: '2026-12-28T09:00:00.000Z',
+          nextEpisode: {
+            season: 1,
+            episode: 3,
+            airDate: '2027-01-10',
+            releaseStatus: 'upcoming',
+            averageRuntimeMinutes: 50,
+          },
+          watchProviders: [],
+          providerSource: 'justwatch',
+        },
+      }),
+      makeItem({
+        id: 'lala',
+        mediaType: 'movie',
+        title: 'La La Land',
+        position: 1,
+        movieProgress: { watchedMinutes: 0, totalMinutes: 128 },
+      }),
+      makeItem({
+        id: 'whiplash',
+        mediaType: 'movie',
+        title: 'Whiplash',
+        position: 2,
+        movieProgress: { watchedMinutes: 0, totalMinutes: 106 },
+      }),
+    ];
+
+    // 2026-12-28 is Monday -> first enabled day should be Saturday 2027-01-02 (4h = 240m)
+    const plan = buildWatchSchedule({
+      activeItems: items,
+      startDate: '2026-12-28',
+      prefs: {
+        ...DEFAULT_SCHEDULE_PREFS,
+        weeklyHours: {
+          '0': 4,
+          '1': 0,
+          '2': 0,
+          '3': 0,
+          '4': 0,
+          '5': 0,
+          '6': 4,
+        },
+        episodesPerSession: 1,
+        alternateMediaTypes: true,
+      },
+    });
+
+    // Every scheduled day must be Saturday (6) or Sunday (0)
+    expect(plan.days.every((d) => d.weekday === 6 || d.weekday === 0)).toBe(true);
+    expect(plan.days[0]!.date).toBe('2027-01-02');
+
+    // Day 1 (Sat, 240m): Harry Potter S01E01 (50m) + La La Land (128m) = 178m (Whiplash 106m doesn't fit in remaining 62m)
+    expect(plan.days[0]!.slots.map((s) => s.item.title)).toEqual([
+      'Harry Potter',
+      'La La Land',
+    ]);
+    expect(plan.days[0]!.slots[0]!.episodePointer).toEqual({
+      season: 1,
+      episode: 1,
+    });
+    expect(plan.days[0]!.usedMinutes).toBe(178);
+
+    // Day 2 (Sun 2027-01-03): Harry Potter S01E02 (50m) + Whiplash (106m) = 156m
+    expect(plan.days[1]!.date).toBe('2027-01-03');
+    expect(plan.days[1]!.slots.map((s) => s.item.title)).toEqual([
+      'Harry Potter',
+      'Whiplash',
+    ]);
+    expect(plan.days[1]!.slots[0]!.episodePointer).toEqual({
+      season: 1,
+      episode: 2,
+    });
+
+    // Upcoming S01E03 airs 2027-01-10 (Sunday) -> must NOT be scheduled before 2027-01-10!
+    const ep3Day = plan.days.find((d) =>
+      d.slots.some(
+        (s) => s.episodePointer?.season === 1 && s.episodePointer?.episode === 3,
+      ),
+    );
+    expect(ep3Day?.date).toBe('2027-01-10');
+  });
+
+  it('respects maxMoviesPerDay and maxMoviesPerWeek limits', () => {
+    const movies = [
+      makeItem({ id: 'm1', title: 'Movie 1', position: 0 }),
+      makeItem({ id: 'm2', title: 'Movie 2', position: 1 }),
+      makeItem({ id: 'm3', title: 'Movie 3', position: 2 }),
+    ];
+
+    const plan = buildWatchSchedule({
+      activeItems: movies,
+      startDate: '2026-12-28',
+      prefs: {
+        ...DEFAULT_SCHEDULE_PREFS,
+        weeklyHours: {
+          '0': 6,
+          '1': 0,
+          '2': 0,
+          '3': 0,
+          '4': 0,
+          '5': 0,
+          '6': 6,
+        },
+        maxMoviesPerDay: 1,
+        maxMoviesPerWeek: 1,
+      },
+    });
+
+    const daysWithMovies = plan.days.filter((d) => d.slots.length > 0);
+    expect(daysWithMovies).toHaveLength(3);
+    expect(daysWithMovies[0]!.slots).toHaveLength(1);
+    expect(daysWithMovies[1]!.slots).toHaveLength(1);
+    expect(daysWithMovies[2]!.slots).toHaveLength(1);
+  });
+});

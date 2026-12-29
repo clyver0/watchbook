@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  pull_request:
+
+jobs:
+  verify:
+    name: Build, Typecheck & Test (Node 22)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build @watchbook/shared
+        run: npm run build -w @watchbook/shared
+
+      - name: Workspace typecheck
+        run: npm run typecheck
+
+      - name: Run unit and acceptance tests
+        run: npm test
+
+      - name: Build @watchbook/server
+        run: npm run build -w @watchbook/server
+
+      - name: Build @watchbook/web (PWA)
+        run: npm run build -w @watchbook/web
+
+      - name: Build @watchbook/web (Capacitor)
+        run: npm run build:capacitor -w @watchbook/web

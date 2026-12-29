@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: watchbook
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: starter
+    disk:
+      name: watchbook-data
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "3000"
+      - key: DATABASE_URL
+        value: file:/data/watchbook.db
+      - key: DEFAULT_COUNTRY
+        value: BR
+      - key: JWT_SECRET
+        generateValue: true
+      - key: CORS_ORIGINS
+        sync: false
+      - key: TMDB_API_KEY
+        sync: false

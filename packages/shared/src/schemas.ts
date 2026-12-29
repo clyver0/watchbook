@@ -1,0 +1,384 @@
+import { z } from 'zod';
+
+export const MediaTypeSchema = z.enum(['movie', 'series']);
+export const WatchStatusSchema = z.enum(['queued', 'watching', 'completed']);
+export const EpisodeReleaseStatusSchema = z.enum([
+  'aired_today',
+  'already_aired',
+  'upcoming',
+  'tba',
+  'ended',
+  'unknown',
+]);
+export const MonetizationTypeSchema = z.enum([
+  'flatrate',
+  'free',
+  'ads',
+  'rent',
+  'buy',
+]);
+
+export const IsoDateStringSchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Expected ISO date in YYYY-MM-DD format');
+
+export const CountryCodeSchema = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .regex(/^[A-Z]{2}$/, 'Expected 2-letter ISO country code');
+
+export const ExternalIdsSchema = z.object({
+  imdbId: z.string().trim().min(1).optional(),
+  tvmazeId: z.number().int().positive().optional(),
+  tmdbId: z.number().int().positive().optional(),
+});
+
+export const MovieProgressSchema = z.object({
+  watchedMinutes: z.number().int().min(0).optional(),
+  totalMinutes: z.number().int().positive().optional(),
+});
+
+export const SeriesProgressSchema = z.object({
+  currentSeason: z.number().int().min(0),
+  currentEpisode: z.number().int().min(0),
+  watchedEpisodes: z.number().int().min(0).optional(),
+  totalEpisodes: z.number().int().min(0).optional(),
+});
+
+export const SeasonSummarySchema = z.object({
+  season: z.number().int().min(1),
+  episodeCount: z.number().int().min(0),
+  releasedCount: z.number().int().min(0),
+});
+
+export const EpisodePointerSchema = z.object({
+  season: z.number().int().min(1),
+  episode: z.number().int().min(0),
+});
+
+export const NextEpisodeInfoSchema = z.object({
+  season: z.number().int().min(0).optional(),
+  episode: z.number().int().min(0).optional(),
+  title: z.string().optional(),
+  airDate: z.string().optional(),
+  airtime: z.string().optional(),
+  releaseStatus: EpisodeReleaseStatusSchema,
+  latestReleased: EpisodePointerSchema.optional(),
+  totalSeasons: z.number().int().min(0).optional(),
+  totalEpisodes: z.number().int().min(0).optional(),
+  releasedEpisodes: z.number().int().min(0).optional(),
+  averageRuntimeMinutes: z.number().int().min(1).max(300).optional(),
+  seasons: z.array(SeasonSummarySchema).optional(),
+});
+
+export const WatchProviderSchema = z.object({
+  providerName: z.string().min(1),
+  shortName: z.string().min(1),
+  monetizationType: MonetizationTypeSchema,
+  logoUrl: z.string().optional(),
+  link: z.string().optional(),
+  country: z.string().min(2),
+});
+
+export const MediaRefreshInfoSchema = z.object({
+  cacheKey: z.string().min(1),
+  lastCheckedDate: z.string(),
+  lastCheckedAt: z.string(),
+  nextEpisode: NextEpisodeInfoSchema.optional(),
+  watchProviders: z.array(WatchProviderSchema),
+  fallbackSearchUrl: z.string().optional(),
+  providerSource: z.string(),
+  episodeSource: z.string().optional(),
+  stale: z.boolean().optional(),
+});
+
+export const WatchItemSchema = z.object({
+  id: z.string().min(1),
+  teamId: z.string().min(1),
+  mediaType: MediaTypeSchema,
+  title: z.string().min(1),
+  year: z.number().int().optional(),
+  posterUrl: z.string().optional(),
+  overview: z.string().optional(),
+  externalIds: ExternalIdsSchema,
+  position: z.number().int().min(0).nullable(),
+  status: WatchStatusSchema,
+  movieProgress: MovieProgressSchema.optional(),
+  seriesProgress: SeriesProgressSchema.optional(),
+  notes: z.string().optional(),
+  rating: z.number().min(0).max(10).optional(),
+  version: z.number().int().min(1),
+  addedByUserId: z.string().min(1),
+  updatedByUserId: z.string().min(1),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+  completedAt: z.string().nullable().optional(),
+  mediaInfo: MediaRefreshInfoSchema.optional(),
+});
+
+export const TeamMemberRoleSchema = z.enum(['owner', 'member']);
+
+export const TeamMemberSchema = z.object({
+  userId: z.string().min(1),
+  displayName: z.string().min(1),
+  email: z.string().email(),
+  role: TeamMemberRoleSchema,
+  joinedAt: z.string(),
+});
+
+export const SchedulePrefsSchema = z.object({
+  /** Available watch hours per weekday: 0=Sun, 1=Mon, ..., 6=Sat */
+  weeklyHours: z.object({
+    '0': z.number().min(0).max(16),
+    '1': z.number().min(0).max(16),
+    '2': z.number().min(0).max(16),
+    '3': z.number().min(0).max(16),
+    '4': z.number().min(0).max(16),
+    '5': z.number().min(0).max(16),
+    '6': z.number().min(0).max(16),
+  }),
+  maxMoviesPerDay: z.number().int().min(1).max(10).nullable().optional(),
+  maxMoviesPerWeek: z.number().int().min(1).max(30).nullable().optional(),
+  episodesPerSession: z.number().int().min(1).max(10).default(1),
+  alternateMediaTypes: z.boolean().default(true),
+  defaultMovieMinutes: z.number().int().min(30).max(300).default(115),
+  defaultEpisodeMinutes: z.number().int().min(15).max(120).default(48),
+});
+
+export const UpdateSchedulePrefsRequestSchema = z.object({
+  teamId: z.string().min(1),
+  schedulePrefs: SchedulePrefsSchema,
+});
+
+export const TeamSummarySchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  preferredCountry: z.string().min(2),
+  queueVersion: z.number().int().min(1),
+  schedulePrefs: SchedulePrefsSchema.optional(),
+  members: z.array(TeamMemberSchema),
+});
+
+export const SyncEventTypeSchema = z.enum([
+  'watchlist_changed',
+  'team_changed',
+  'media_refreshed',
+]);
+
+export const SyncEventSchema = z.object({
+  type: SyncEventTypeSchema,
+  teamId: z.string().min(1),
+  queueVersion: z.number().int().min(1),
+  actorId: z.string().min(1),
+  timestamp: z.string(),
+});
+
+// Auth schemas
+export const UserSchema = z.object({
+  id: z.string().min(1),
+  email: z.string().email(),
+  displayName: z.string().min(1),
+  createdAt: z.string(),
+});
+
+export const RegisterRequestSchema = z.object({
+  email: z.string().trim().email(),
+  password: z.string().min(6).max(128),
+  displayName: z.string().trim().min(1).max(80),
+});
+
+export const LoginRequestSchema = z.object({
+  email: z.string().trim().email(),
+  password: z.string().min(1),
+});
+
+export const AuthResponseSchema = z.object({
+  token: z.string().min(1),
+  user: UserSchema,
+  teams: z.array(TeamSummarySchema),
+});
+
+export const AuthMeResponseSchema = z.object({
+  user: UserSchema,
+  teams: z.array(TeamSummarySchema),
+});
+
+// Team & Invite schemas
+export const CreateTeamRequestSchema = z.object({
+  name: z.string().trim().min(1).max(80),
+  preferredCountry: CountryCodeSchema.optional(),
+});
+
+export const TeamResponseSchema = z.object({
+  team: TeamSummarySchema,
+});
+
+export const TeamsListResponseSchema = z.object({
+  teams: z.array(TeamSummarySchema),
+});
+
+export const CreateInviteRequestSchema = z.object({
+  teamId: z.string().min(1),
+  expiresInHours: z.number().int().min(1).max(720).optional(),
+});
+
+export const TeamInviteSchema = z.object({
+  code: z.string().min(1),
+  expiresAt: z.string(),
+  teamId: z.string().min(1),
+});
+
+export const CreateInviteResponseSchema = z.object({
+  invite: TeamInviteSchema,
+});
+
+export const AcceptInviteRequestSchema = z.object({
+  code: z.string().trim().min(1),
+});
+
+export const AcceptInviteResponseSchema = z.object({
+  team: TeamSummarySchema,
+  alreadyMember: z.boolean().optional(),
+});
+
+// Watchlist request/response schemas
+export const AddWatchItemRequestSchema = z.object({
+  teamId: z.string().min(1),
+  mediaType: MediaTypeSchema,
+  title: z.string().trim().min(1).max(200),
+  year: z.number().int().min(1880).max(2100).optional(),
+  posterUrl: z.string().trim().min(1).optional(),
+  overview: z.string().max(4000).optional(),
+  externalIds: ExternalIdsSchema.optional(),
+  notes: z.string().max(2000).optional(),
+  country: CountryCodeSchema.optional(),
+  clientToday: IsoDateStringSchema.optional(),
+});
+
+export const UpdateWatchItemRequestSchema = z.object({
+  title: z.string().trim().min(1).max(200).optional(),
+  year: z.number().int().min(1880).max(2100).nullable().optional(),
+  overview: z.string().max(4000).nullable().optional(),
+  posterUrl: z.string().trim().min(1).nullable().optional(),
+  externalIds: ExternalIdsSchema.optional(),
+  status: WatchStatusSchema.optional(),
+  movieProgress: MovieProgressSchema.nullable().optional(),
+  seriesProgress: SeriesProgressSchema.nullable().optional(),
+  notes: z.string().max(2000).nullable().optional(),
+  rating: z.number().min(0).max(10).nullable().optional(),
+  expectedItemVersion: z.number().int().min(1).optional(),
+});
+
+export const ReorderWatchlistRequestSchema = z.object({
+  teamId: z.string().min(1),
+  itemId: z.string().min(1),
+  toPosition: z.number().int().min(0),
+  expectedQueueVersion: z.number().int().min(1).optional(),
+});
+
+export const WatchlistResponseSchema = z.object({
+  teamId: z.string().min(1),
+  country: z.string().min(2),
+  queueVersion: z.number().int().min(1),
+  unchanged: z.boolean(),
+  items: z.array(WatchItemSchema),
+});
+
+export const AddWatchItemResponseSchema = z.object({
+  item: WatchItemSchema,
+  queueVersion: z.number().int().min(1),
+});
+
+export const UpdateWatchItemResponseSchema = z.object({
+  item: WatchItemSchema,
+  items: z.array(WatchItemSchema),
+  queueVersion: z.number().int().min(1),
+});
+
+export const ReorderWatchlistResponseSchema = z.object({
+  items: z.array(WatchItemSchema),
+  queueVersion: z.number().int().min(1),
+});
+
+export const DeleteWatchItemResponseSchema = z.object({
+  deletedId: z.string().min(1),
+  items: z.array(WatchItemSchema),
+  queueVersion: z.number().int().min(1),
+});
+
+// Media search & daily refresh schemas
+export const MediaSearchTypeSchema = z.enum(['all', 'movie', 'series']);
+export const MediaDiscoverSortSchema = z.enum([
+  'popular',
+  'rating',
+  'newest',
+  'oldest',
+  'title',
+]);
+
+export const MediaSearchResultSchema = z.object({
+  mediaType: MediaTypeSchema,
+  title: z.string().min(1),
+  year: z.number().int().optional(),
+  posterUrl: z.string().optional(),
+  backgroundUrl: z.string().optional(),
+  overview: z.string().optional(),
+  genres: z.array(z.string()).optional(),
+  imdbRating: z.number().min(0).max(10).optional(),
+  runtimeMinutes: z.number().int().positive().optional(),
+  trailerUrl: z.string().optional(),
+  trailerYoutubeId: z.string().optional(),
+  director: z.array(z.string()).optional(),
+  cast: z.array(z.string()).optional(),
+  country: z.string().optional(),
+  awards: z.string().optional(),
+  externalIds: ExternalIdsSchema,
+  source: z.string().min(1),
+});
+
+export const MediaSearchResponseSchema = z.object({
+  query: z.string(),
+  type: MediaSearchTypeSchema,
+  results: z.array(MediaSearchResultSchema),
+});
+
+export const MediaDiscoverResponseSchema = z.object({
+  items: z.array(MediaSearchResultSchema),
+  page: z.number().int().min(1),
+  hasMore: z.boolean(),
+  availableGenres: z.array(z.string()),
+  totalCandidates: z.number().int().min(0),
+});
+
+export const RefreshDailyRequestSchema = z.object({
+  teamId: z.string().min(1),
+  clientToday: IsoDateStringSchema,
+  country: CountryCodeSchema.optional(),
+  force: z.boolean().optional(),
+});
+
+export const RefreshDailyResponseSchema = z.object({
+  refreshedCount: z.number().int().min(0),
+  skippedCount: z.number().int().min(0),
+  failedCount: z.number().int().min(0),
+  items: z.array(WatchItemSchema),
+});
+
+// Sync schemas
+export const SyncTicketRequestSchema = z.object({
+  teamId: z.string().min(1),
+});
+
+export const SyncTicketResponseSchema = z.object({
+  ticket: z.string().min(1),
+  expiresAt: z.string(),
+});
+
+export const VersionConflictResponseSchema = z.object({
+  code: z.literal('VERSION_CONFLICT'),
+  message: z.string().optional(),
+  queueVersion: z.number().int().min(1),
+  item: WatchItemSchema.optional(),
+  items: z.array(WatchItemSchema).optional(),
+});

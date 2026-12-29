@@ -1,0 +1,12 @@
+node_modules
+dist
+data/*.db*
+apps/server/data/*.db*
+.env
+.wrangler
+*.jks
+apps/web/android/.gradle
+apps/web/android/app/build
+apps/web/android/build
+coverage
+.vite

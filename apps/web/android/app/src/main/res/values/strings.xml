@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Watchbook</string>
+    <string name="title_activity_main">Watchbook</string>
+    <string name="package_name">app.watchbook.couple</string>
+    <string name="custom_url_scheme">app.watchbook.couple</string>
+</resources>
