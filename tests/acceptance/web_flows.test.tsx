@@ -575,12 +575,13 @@ describe('Web & Mobile Frontend Acceptance Flows', () => {
     );
     await waitFor(() => {
       expect(hero.textContent).toContain('Severance');
-      expect(
-        screen.getAllByRole('button', { name: /Diary \(1\)/i }).length,
-      ).toBeGreaterThan(0);
     });
 
-    fireEvent.click(screen.getAllByRole('button', { name: /Diary \(1\)/i })[0]!);
+    // Diary is not in the main nav; it is accessible from Settings
+    expect(screen.queryByRole('button', { name: /Diary \(1\)/i })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    await screen.findByText('Diary (1)');
+    fireEvent.click(screen.getByRole('button', { name: 'Open Diary' }));
     await waitFor(() => {
       expect(screen.getByText('Inception')).toBeTruthy();
     });

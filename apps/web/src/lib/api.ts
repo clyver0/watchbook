@@ -3,6 +3,8 @@ import type {
   AcceptInviteResponse,
   AddWatchItemRequest,
   AddWatchItemResponse,
+  AiParseFiltersRequest,
+  AiParseFiltersResponse,
   AuthMeResponse,
   AuthResponse,
   CreateInviteRequest,
@@ -10,12 +12,15 @@ import type {
   CreateTeamRequest,
   DeleteWatchItemResponse,
   LoginRequest,
+  MediaAwardFilter,
   MediaDiscoverResponse,
   MediaDiscoverSort,
+  MediaPersonRole,
   MediaSearchResponse,
   MediaSearchResult,
   MediaSearchType,
   MediaType,
+  PersonSuggestion,
   RefreshDailyRequest,
   RefreshDailyResponse,
   RegisterRequest,
@@ -122,9 +127,15 @@ export interface DiscoverMediaQuery {
   q?: string;
   type?: MediaSearchType;
   genres?: string[];
+  excludeGenres?: string[];
+  person?: string;
+  people?: string[];
+  personRole?: MediaPersonRole;
+  award?: MediaAwardFilter;
   yearFrom?: number;
   yearTo?: number;
   minRating?: number;
+  minRuntime?: number;
   maxRuntime?: number;
   country?: string;
   sort?: MediaDiscoverSort;
@@ -279,6 +290,18 @@ export const api = {
     });
   },
 
+  searchPeople(
+    q: string,
+    limit = 8,
+    signal?: AbortSignal,
+  ): Promise<{ query: string; people: PersonSuggestion[] }> {
+    const search = new URLSearchParams({ q, limit: String(limit) });
+    return request<{ query: string; people: PersonSuggestion[] }>(
+      `/media/people?${search.toString()}`,
+      { signal },
+    );
+  },
+
   discoverMedia(
     params: DiscoverMediaQuery,
     signal?: AbortSignal,
@@ -289,6 +312,20 @@ export const api = {
     if (params.genres && params.genres.length > 0) {
       search.set('genres', params.genres.join(','));
     }
+    if (params.excludeGenres && params.excludeGenres.length > 0) {
+      search.set('excludeGenres', params.excludeGenres.join(','));
+    }
+    if (params.people && params.people.length > 0) {
+      search.set('people', params.people.join(','));
+    } else if (params.person?.trim()) {
+      search.set('person', params.person.trim());
+    }
+    if (params.personRole && params.personRole !== 'any') {
+      search.set('personRole', params.personRole);
+    }
+    if (params.award) {
+      search.set('award', params.award);
+    }
     if (params.yearFrom !== undefined) {
       search.set('yearFrom', String(params.yearFrom));
     }
@@ -297,6 +334,9 @@ export const api = {
     }
     if (params.minRating !== undefined && params.minRating > 0) {
       search.set('minRating', String(params.minRating));
+    }
+    if (params.minRuntime !== undefined && params.minRuntime > 0) {
+      search.set('minRuntime', String(params.minRuntime));
     }
     if (params.maxRuntime !== undefined && params.maxRuntime > 0) {
       search.set('maxRuntime', String(params.maxRuntime));
@@ -315,13 +355,26 @@ export const api = {
     );
   },
 
+  parseAiFilters(
+    payload: AiParseFiltersRequest,
+    signal?: AbortSignal,
+  ): Promise<AiParseFiltersResponse> {
+    return request<AiParseFiltersResponse>('/media/ai-parse-filters', {
+      method: 'POST',
+      body: payload,
+      signal,
+    });
+  },
+
   getMediaDetails(
     mediaType: MediaType,
     imdbId: string,
     signal?: AbortSignal,
+    tmdbId?: number,
   ): Promise<{ item: MediaSearchResult }> {
+    const qs = tmdbId ? `?tmdbId=${encodeURIComponent(String(tmdbId))}` : '';
     return request<{ item: MediaSearchResult }>(
-      `/media/details/${encodeURIComponent(mediaType)}/${encodeURIComponent(imdbId)}`,
+      `/media/details/${encodeURIComponent(mediaType)}/${encodeURIComponent(imdbId)}${qs}`,
       { signal },
     );
   },

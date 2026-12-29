@@ -154,4 +154,175 @@ describe('MediaPoster fallback and live SearchAddModal', () => {
       expect(screen.getByText('(2026)')).toBeTruthy();
     });
   });
+
+  it('opens TitleDetailModal when clicking anywhere on a search result card, while Add button stays independent', async () => {
+    globalThis.fetch = vi.fn(async (input) => {
+      const rawUrl =
+        typeof input === 'string'
+          ? input
+          : input instanceof URL
+            ? input.toString()
+            : input.url;
+
+      if (rawUrl.includes('/media/details/movie/tt0241527')) {
+        return Response.json({
+          item: {
+            mediaType: 'movie',
+            title: "Harry Potter and the Sorcerer's Stone",
+            year: 2001,
+            overview: 'A young wizard enters Hogwarts.',
+            images: [
+              {
+                url: 'https://images.example.com/hp-scene-1.jpg',
+                kind: 'backdrop',
+              },
+            ],
+            externalIds: { imdbId: 'tt0241527' },
+            source: 'cinemeta',
+          },
+        });
+      }
+
+      return Response.json({
+        results: [
+          {
+            mediaType: 'movie',
+            title: "Harry Potter and the Sorcerer's Stone",
+            year: 2001,
+            overview: 'An orphaned boy enrolls in a school of wizardry.',
+            posterUrl: 'https://m.media-amazon.com/images/M/hp1.jpg',
+            externalIds: { imdbId: 'tt0241527' },
+            source: 'cinemeta',
+          },
+        ],
+      });
+    }) as typeof fetch;
+
+    const onAdd = vi.fn().mockResolvedValue({});
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <SearchAddModal
+          isOpen={true}
+          teamId="team-1"
+          country="BR"
+          onClose={vi.fn()}
+          onAdd={onAdd}
+        />
+      </QueryClientProvider>,
+    );
+
+    fireEvent.change(screen.getByRole('searchbox'), {
+      target: { value: 'Harry' },
+    });
+
+    const overviewEl = await screen.findByText(
+      /orphaned boy enrolls in a school of wizardry/i,
+    );
+
+    // Clicking the card body opens the detailed modal
+    fireEvent.click(overviewEl);
+
+    expect(
+      await screen.findByRole('dialog', {
+        name: /Harry Potter and the Sorcerer's Stone details/i,
+      }),
+    ).toBeTruthy();
+
+    // Extra photo from details endpoint is rendered
+    expect(
+      await screen.findByRole('button', { name: /View photo 1 of 1/i }),
+    ).toBeTruthy();
+
+    // Close detail modal, then click Add button directly -> adds without reopening details
+    fireEvent.click(
+      screen.getByRole('button', { name: /Close title details/i }),
+    );
+    expect(
+      screen.queryByRole('dialog', {
+        name: /Harry Potter and the Sorcerer's Stone details/i,
+      }),
+    ).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: /^Add$/i }));
+    await waitFor(() => {
+      expect(onAdd).toHaveBeenCalledTimes(1);
+    });
+    expect(
+      screen.queryByRole('dialog', {
+        name: /Harry Potter and the Sorcerer's Stone details/i,
+      }),
+    ).toBeNull();
+  });
+
+  it('allows removing a title directly from SearchAddModal after adding or when already queued', async () => {
+    const onAdd = vi.fn().mockResolvedValue({ item: { id: 'item-hp1' } });
+    const onRemove = vi.fn().mockResolvedValue({});
+
+    globalThis.fetch = vi.fn(async () =>
+      Response.json({
+        results: [
+          {
+            mediaType: 'movie',
+            title: "Harry Potter and the Sorcerer's Stone",
+            year: 2001,
+            overview: 'An orphaned boy enrolls in a school of wizardry.',
+            posterUrl: 'https://m.media-amazon.com/images/M/hp1.jpg',
+            externalIds: { imdbId: 'tt0241527' },
+            source: 'cinemeta',
+          },
+        ],
+      }),
+    ) as typeof fetch;
+
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <SearchAddModal
+          isOpen={true}
+          teamId="team-1"
+          country="BR"
+          existingItems={[]}
+          onClose={vi.fn()}
+          onAdd={onAdd}
+          onRemove={onRemove}
+        />
+      </QueryClientProvider>,
+    );
+
+    const input = screen.getByRole('searchbox');
+    fireEvent.change(input, { target: { value: 'Harry' } });
+
+    await waitFor(() => {
+      expect(
+        screen.getByText("Harry Potter and the Sorcerer's Stone"),
+      ).toBeTruthy();
+    });
+
+    // Add title
+    fireEvent.click(screen.getByRole('button', { name: /^Add$/i }));
+    await waitFor(() => {
+      expect(onAdd).toHaveBeenCalledTimes(1);
+    });
+
+    expect(await screen.findByText('Added')).toBeTruthy();
+
+    // Remove directly from SearchAddModal
+    const removeBtn = await screen.findByRole('button', {
+      name: /remove from queue/i,
+    });
+    fireEvent.click(removeBtn);
+
+    await waitFor(() => {
+      expect(onRemove).toHaveBeenCalledWith('item-hp1');
+    });
+    expect(screen.queryByText('Added')).toBeNull();
+    expect(screen.getByRole('button', { name: /^Add$/i })).toBeTruthy();
+  });
 });
