@@ -48,6 +48,7 @@ export interface ScheduledDay {
   usedMinutes: number;
   remainingMinutes: number;
   overBudget: boolean;
+  isOverride?: boolean;
   slots: ScheduledSlot[];
 }
 
@@ -65,7 +66,12 @@ interface SeriesCursor {
   upcomingEpisode?: EpisodePointer;
   upcomingAirDate?: string;
   episodeMinutes: number;
+  skippedCodes: Set<string>;
   exhausted: boolean;
+}
+
+function formatEpisodeKey(pointer: EpisodePointer): string {
+  return `S${String(pointer.season).padStart(2, '0')}E${String(pointer.episode).padStart(2, '0')}`;
 }
 
 interface MovieCandidate {
@@ -93,6 +99,7 @@ function getEpisodeMinutes(
 function initSeriesCursor(
   item: WatchItem,
   defaultEpisodeMinutes: number,
+  skippedCodesList?: string[],
 ): SeriesCursor {
   const nextEp = item.mediaInfo?.nextEpisode;
   const bounds = getSeriesEpisodeBounds(nextEp);
@@ -129,6 +136,9 @@ function initSeriesCursor(
     upcomingEpisode,
     upcomingAirDate,
     episodeMinutes: getEpisodeMinutes(item, defaultEpisodeMinutes),
+    skippedCodes: new Set(
+      (skippedCodesList ?? []).map((code) => code.trim().toUpperCase()),
+    ),
     exhausted: false,
   };
 }
@@ -140,44 +150,65 @@ function getNextEpisodeForDate(
   nextProgress: SeriesProgress;
   pointer: EpisodePointer;
   isNewReleaseDate: boolean;
+  stepsConsumed: number;
 } | null {
   if (cursor.exhausted || cursor.remainingReleasedBudget <= 0) return null;
 
   const nextEp = cursor.item.mediaInfo?.nextEpisode;
-  const step = stepSeriesEpisode(cursor.progress, 1, nextEp);
-  if (!step.blocked) {
-    return {
-      nextProgress: step.progress,
-      pointer: {
+  let probeProgress = cursor.progress;
+  let budget = cursor.remainingReleasedBudget;
+  let stepsConsumed = 0;
+
+  while (budget > 0) {
+    const step = stepSeriesEpisode(probeProgress, 1, nextEp);
+    if (!step.blocked) {
+      stepsConsumed++;
+      budget--;
+      const pointer: EpisodePointer = {
         season: step.progress.currentSeason,
         episode: step.progress.currentEpisode,
-      },
-      isNewReleaseDate: false,
-    };
-  }
-
-  // If caught up on released episodes, check if the upcoming episode has aired on or before dateIso
-  if (
-    cursor.upcomingEpisode &&
-    cursor.upcomingAirDate &&
-    dateIso >= cursor.upcomingAirDate
-  ) {
-    const currentPointer: EpisodePointer = {
-      season: cursor.progress.currentSeason,
-      episode: cursor.progress.currentEpisode,
-    };
-    if (compareEpisodePointers(currentPointer, cursor.upcomingEpisode) < 0) {
+      };
+      if (cursor.skippedCodes.has(formatEpisodeKey(pointer))) {
+        probeProgress = step.progress;
+        continue;
+      }
       return {
-        nextProgress: {
-          currentSeason: cursor.upcomingEpisode.season,
-          currentEpisode: cursor.upcomingEpisode.episode,
-          watchedEpisodes: (cursor.progress.watchedEpisodes ?? 0) + 1,
-          totalEpisodes: cursor.progress.totalEpisodes,
-        },
-        pointer: cursor.upcomingEpisode,
-        isNewReleaseDate: dateIso === cursor.upcomingAirDate,
+        nextProgress: step.progress,
+        pointer,
+        isNewReleaseDate: false,
+        stepsConsumed,
       };
     }
+
+    // If caught up on released episodes, check if the upcoming episode has aired on or before dateIso
+    if (
+      cursor.upcomingEpisode &&
+      cursor.upcomingAirDate &&
+      dateIso >= cursor.upcomingAirDate
+    ) {
+      const currentPointer: EpisodePointer = {
+        season: probeProgress.currentSeason,
+        episode: probeProgress.currentEpisode,
+      };
+      if (compareEpisodePointers(currentPointer, cursor.upcomingEpisode) < 0) {
+        if (cursor.skippedCodes.has(formatEpisodeKey(cursor.upcomingEpisode))) {
+          return null;
+        }
+        return {
+          nextProgress: {
+            currentSeason: cursor.upcomingEpisode.season,
+            currentEpisode: cursor.upcomingEpisode.episode,
+            watchedEpisodes: (probeProgress.watchedEpisodes ?? 0) + 1,
+            totalEpisodes: probeProgress.totalEpisodes,
+          },
+          pointer: cursor.upcomingEpisode,
+          isNewReleaseDate: dateIso === cursor.upcomingAirDate,
+          stepsConsumed: stepsConsumed + 1,
+        };
+      }
+    }
+
+    return null;
   }
 
   return null;
@@ -210,7 +241,11 @@ export function buildWatchSchedule(params: {
     } else {
       seriesMap.set(
         item.id,
-        initSeriesCursor(item, prefs.defaultEpisodeMinutes),
+        initSeriesCursor(
+          item,
+          prefs.defaultEpisodeMinutes,
+          prefs.skippedEpisodes?.[item.id],
+        ),
       );
     }
     return item.id;
@@ -228,7 +263,11 @@ export function buildWatchSchedule(params: {
     const currentDate = addDays(baseDate, offset);
     const dateIso = format(currentDate, 'yyyy-MM-dd') as IsoDateString;
     const weekday = getDay(currentDate);
-    const hours = prefs.weeklyHours[String(weekday) as WeekdayKey] ?? 0;
+    const weeklyHours = prefs.weeklyHours[String(weekday) as WeekdayKey] ?? 0;
+    const hasOverride =
+      prefs.dateOverrides !== undefined &&
+      Object.prototype.hasOwnProperty.call(prefs.dateOverrides, dateIso);
+    const hours = hasOverride ? prefs.dateOverrides![dateIso]! : weeklyHours;
     const capacityMinutes = Math.round(hours * 60);
 
     if (capacityMinutes <= 0) continue;
@@ -266,6 +305,7 @@ export function buildWatchSchedule(params: {
           nextProgress: SeriesProgress;
           pointer: EpisodePointer;
           isNewReleaseDate: boolean;
+          stepsConsumed: number;
         };
       } | null => {
         for (const id of orderedIds) {
@@ -327,7 +367,10 @@ export function buildWatchSchedule(params: {
       } else if (chosen.ep) {
         const cursor = seriesMap.get(chosen.id)!;
         cursor.progress = chosen.ep.nextProgress;
-        cursor.remainingReleasedBudget--;
+        cursor.remainingReleasedBudget = Math.max(
+          0,
+          cursor.remainingReleasedBudget - chosen.ep.stepsConsumed,
+        );
         if (
           cursor.upcomingEpisode &&
           compareEpisodePointers(chosen.ep.pointer, cursor.upcomingEpisode) >= 0
@@ -358,6 +401,7 @@ export function buildWatchSchedule(params: {
         usedMinutes,
         remainingMinutes: Math.max(0, capacityMinutes - usedMinutes),
         overBudget: usedMinutes > capacityMinutes,
+        ...(hasOverride ? { isOverride: true } : {}),
         slots,
       });
     }

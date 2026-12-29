@@ -138,6 +138,14 @@ export const SchedulePrefsSchema = z.object({
     '5': z.number().min(0).max(16),
     '6': z.number().min(0).max(16),
   }),
+  /** One-off date overrides (YYYY-MM-DD -> hours 0..16). 0 skips a routine day; >0 adds/customizes that exact date. */
+  dateOverrides: z
+    .record(IsoDateStringSchema, z.number().min(0).max(16))
+    .optional(),
+  /** Specific series episodes skipped/removed from the schedule (itemId -> ["S01E02", ...]). */
+  skippedEpisodes: z
+    .record(z.string().min(1), z.array(z.string().min(1)))
+    .optional(),
   maxMoviesPerDay: z.number().int().min(1).max(10).nullable().optional(),
   maxMoviesPerWeek: z.number().int().min(1).max(30).nullable().optional(),
   episodesPerSession: z.number().int().min(1).max(10).default(1),

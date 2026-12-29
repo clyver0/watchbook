@@ -152,4 +152,85 @@ describe('Time-budgeted Watch Schedule planner', () => {
     expect(daysWithMovies[1]!.slots).toHaveLength(1);
     expect(daysWithMovies[2]!.slots).toHaveLength(1);
   });
+
+  it('supports one-off dateOverrides to add a single extra Friday or skip a single Saturday without changing weekly routine', () => {
+    const movies = [
+      makeItem({ id: 'm1', title: 'Movie 1', position: 0 }),
+      makeItem({ id: 'm2', title: 'Movie 2', position: 1 }),
+      makeItem({ id: 'm3', title: 'Movie 3', position: 2 }),
+    ];
+
+    // 2026-12-28 is Monday.
+    // Friday 2027-01-01 is normally 0h -> add 3h override for THAT Friday only!
+    // Saturday 2027-01-02 is normally 3.5h -> skip THAT Saturday only (0h override)!
+    const plan = buildWatchSchedule({
+      activeItems: movies,
+      startDate: '2026-12-28',
+      prefs: {
+        ...DEFAULT_SCHEDULE_PREFS,
+        weeklyHours: {
+          '0': 3.5,
+          '1': 0,
+          '2': 0,
+          '3': 0,
+          '4': 0,
+          '5': 0,
+          '6': 3.5,
+        },
+        dateOverrides: {
+          '2027-01-01': 3,
+          '2027-01-02': 0,
+        },
+      },
+    });
+
+    // First scheduled day is the one-off Friday 2027-01-01 (marked isOverride: true)
+    expect(plan.days[0]!.date).toBe('2027-01-01');
+    expect(plan.days[0]!.isOverride).toBe(true);
+    expect(plan.days[0]!.capacityMinutes).toBe(180);
+
+    // Saturday 2027-01-02 is skipped
+    expect(plan.days.some((d) => d.date === '2027-01-02')).toBe(false);
+
+    // Sunday 2027-01-03 is normal routine
+    expect(plan.days[1]!.date).toBe('2027-01-03');
+    expect(plan.days[1]!.isOverride).toBeUndefined();
+
+    // Next Friday 2027-01-08 is NOT included (override was one-off only!)
+    expect(plan.days.some((d) => d.date === '2027-01-08')).toBe(false);
+
+    // Next Saturday 2027-01-09 IS included (weekly routine untouched!)
+    expect(plan.days.some((d) => d.date === '2027-01-09')).toBe(true);
+  });
+
+  it('skips individual episodes listed in skippedEpisodes without removing the series', () => {
+    const series = makeItem({
+      id: 'hp',
+      mediaType: 'series',
+      title: 'Harry Potter',
+      position: 0,
+      seriesProgress: { currentSeason: 1, currentEpisode: 0 },
+    });
+
+    const plan = buildWatchSchedule({
+      activeItems: [series],
+      startDate: '2026-12-28',
+      prefs: {
+        ...DEFAULT_SCHEDULE_PREFS,
+        skippedEpisodes: {
+          hp: ['S01E01'],
+        },
+      },
+    });
+
+    // S01E01 is skipped, so the first scheduled episode is S01E02 and the series stays active!
+    expect(plan.days[0]!.slots[0]!.episodePointer).toEqual({
+      season: 1,
+      episode: 2,
+    });
+    expect(plan.days[1]!.slots[0]!.episodePointer).toEqual({
+      season: 1,
+      episode: 3,
+    });
+  });
 });
