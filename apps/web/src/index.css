@@ -5,6 +5,12 @@
     color-scheme: dark;
   }
 
+  html,
+  body {
+    overflow-x: clip;
+    overscroll-behavior-y: none;
+  }
+
   body {
     background-color: #0d0f14;
     color: #f4f4f5;
@@ -21,6 +27,21 @@
     padding-top: env(safe-area-inset-top);
     padding-bottom: env(safe-area-inset-bottom);
   }
+
+  button,
+  a {
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
+/* Hide scrollbars on horizontal mobile chip strips */
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 /* Subtle custom scrollbar */

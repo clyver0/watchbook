@@ -48,14 +48,14 @@ export function OnboardingScreen() {
   };
 
   return (
-    <div className="min-h-screen bg-[#0d0f14] px-4 py-8 flex flex-col items-center justify-center">
-      <div className="w-full max-w-2xl space-y-6">
-        <div className="flex items-center justify-between">
-          <div>
+    <div className="min-h-dvh bg-[#0d0f14] px-4 py-6 sm:py-8 flex flex-col items-center justify-center">
+      <div className="w-full max-w-2xl space-y-5 sm:space-y-6">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
             <p className="text-xs uppercase tracking-wider text-amber-400 font-semibold">
               {t('onboarding.welcome', { name: user?.displayName ?? '' })}
             </p>
-            <h1 className="text-2xl sm:text-3xl font-bold text-zinc-100 mt-1">
+            <h1 className="text-2xl sm:text-3xl font-bold text-zinc-100 mt-1 leading-tight">
               {t('onboarding.title')}
             </h1>
             <p className="text-sm text-zinc-400 mt-1">
@@ -65,9 +65,9 @@ export function OnboardingScreen() {
           <button
             type="button"
             onClick={() => void logout()}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-zinc-900 border border-zinc-800 text-xs font-medium text-zinc-300 hover:text-white"
+            className="shrink-0 whitespace-nowrap min-h-10 inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-zinc-900 border border-zinc-800 text-xs font-medium text-zinc-300 hover:text-white cursor-pointer"
           >
-            <LogOut className="w-3.5 h-3.5" />
+            <LogOut className="w-3.5 h-3.5 shrink-0" />
             {t('common.signOut')}
           </button>
         </div>
@@ -81,11 +81,11 @@ export function OnboardingScreen() {
           </div>
         )}
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
           {/* Create Space */}
           <form
             onSubmit={handleCreate}
-            className="bg-[#161922] border border-zinc-800/80 rounded-2xl p-6 flex flex-col justify-between space-y-5"
+            className="bg-[#161922] border border-zinc-800/80 rounded-2xl p-4 sm:p-6 flex flex-col justify-between space-y-5"
           >
             <div className="space-y-4">
               <div className="inline-flex items-center justify-center w-11 h-11 rounded-xl bg-amber-500/15 text-amber-400 border border-amber-500/30">
@@ -114,7 +114,7 @@ export function OnboardingScreen() {
                   value={spaceName}
                   onChange={(e) => setSpaceName(e.target.value)}
                   placeholder={t('onboarding.spaceNamePlaceholder')}
-                  className="w-full px-3.5 py-2.5 bg-[#0d0f14] border border-zinc-800 rounded-xl text-sm text-zinc-100 placeholder:text-zinc-600 focus:outline-none focus:border-amber-500/70"
+                  className="w-full min-h-11 px-3.5 py-2.5 bg-[#0d0f14] border border-zinc-800 rounded-xl text-base sm:text-sm text-zinc-100 placeholder:text-zinc-600 focus:outline-none focus:border-amber-500/70"
                 />
               </div>
 
@@ -129,7 +129,7 @@ export function OnboardingScreen() {
                   id="create-space-country"
                   value={spaceCountry}
                   onChange={(e) => setSpaceCountry(e.target.value)}
-                  className="w-full px-3.5 py-2.5 bg-[#0d0f14] border border-zinc-800 rounded-xl text-sm text-zinc-100 focus:outline-none focus:border-amber-500/70"
+                  className="w-full min-h-11 px-3.5 py-2.5 bg-[#0d0f14] border border-zinc-800 rounded-xl text-base sm:text-sm text-zinc-100 focus:outline-none focus:border-amber-500/70"
                 >
                   {COUNTRY_OPTIONS.map((c) => (
                     <option key={c.code} value={c.code}>
@@ -143,7 +143,7 @@ export function OnboardingScreen() {
             <button
               type="submit"
               disabled={busyAction !== null}
-              className="w-full py-2.5 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-zinc-950 font-semibold text-sm transition-colors flex items-center justify-center gap-2 cursor-pointer"
+              className="w-full min-h-11 py-2.5 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 active:scale-[0.99] disabled:opacity-50 text-zinc-950 font-semibold text-sm transition-all flex items-center justify-center gap-2 cursor-pointer"
             >
               <PlusCircle className="w-4 h-4" />
               {busyAction === 'create'
@@ -155,7 +155,7 @@ export function OnboardingScreen() {
           {/* Join Space */}
           <form
             onSubmit={handleJoin}
-            className="bg-[#161922] border border-zinc-800/80 rounded-2xl p-6 flex flex-col justify-between space-y-5"
+            className="bg-[#161922] border border-zinc-800/80 rounded-2xl p-4 sm:p-6 flex flex-col justify-between space-y-5"
           >
             <div className="space-y-4">
               <div className="inline-flex items-center justify-center w-11 h-11 rounded-xl bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
@@ -180,11 +180,14 @@ export function OnboardingScreen() {
                 <input
                   id="join-invite-code"
                   type="text"
+                  autoCapitalize="characters"
+                  autoCorrect="off"
+                  spellCheck={false}
                   required
                   value={inviteCode}
                   onChange={(e) => setInviteCode(e.target.value)}
                   placeholder={t('onboarding.inviteCodePlaceholder')}
-                  className="w-full px-3.5 py-2.5 bg-[#0d0f14] border border-zinc-800 rounded-xl text-sm font-mono uppercase tracking-wider text-zinc-100 placeholder:text-zinc-600 placeholder:normal-case placeholder:font-sans focus:outline-none focus:border-emerald-500/70"
+                  className="w-full min-h-11 px-3.5 py-2.5 bg-[#0d0f14] border border-zinc-800 rounded-xl text-base sm:text-sm font-mono uppercase tracking-wider text-zinc-100 placeholder:text-zinc-600 placeholder:normal-case placeholder:font-sans focus:outline-none focus:border-emerald-500/70"
                 />
               </div>
             </div>
@@ -192,7 +195,7 @@ export function OnboardingScreen() {
             <button
               type="submit"
               disabled={busyAction !== null}
-              className="w-full py-2.5 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-zinc-950 font-semibold text-sm transition-colors flex items-center justify-center gap-2 cursor-pointer"
+              className="w-full min-h-11 py-2.5 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 active:scale-[0.99] disabled:opacity-50 text-zinc-950 font-semibold text-sm transition-all flex items-center justify-center gap-2 cursor-pointer"
             >
               <Ticket className="w-4 h-4" />
               {busyAction === 'join'

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Check,
   Copy,
@@ -27,6 +27,15 @@ export function InstallAppModal({ isOpen, onClose }: InstallAppModalProps) {
   const { isIos, isInstalled, canPromptPwa, promptInstall } = usePwaInstall();
   const { t } = useI18n();
   const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
@@ -62,34 +71,43 @@ export function InstallAppModal({ isOpen, onClose }: InstallAppModalProps) {
       }}
       className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
     >
-      <div className="w-full sm:max-w-lg bg-[#161922] border border-zinc-800 rounded-t-3xl sm:rounded-2xl shadow-2xl overflow-hidden">
-        <div className="flex items-center justify-between px-5 py-4 border-b border-zinc-800">
-          <div className="flex items-center gap-2">
-            <Smartphone className="w-5 h-5 text-amber-400" />
-            <h2 className="text-lg font-semibold text-zinc-100">
-              {t('install.title')}
-            </h2>
+      <div className="w-full sm:max-w-lg bg-[#161922] border-t sm:border border-zinc-800 rounded-t-3xl sm:rounded-2xl shadow-2xl max-h-[92dvh] sm:max-h-[88vh] flex flex-col overflow-hidden">
+        <div className="shrink-0 px-4 sm:px-5 pt-2.5 pb-3 sm:py-4 border-b border-zinc-800 flex flex-col gap-1.5">
+          <div
+            aria-hidden="true"
+            className="sm:hidden w-10 h-1 rounded-full bg-zinc-700/90 mx-auto"
+          />
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2 min-w-0">
+              <Smartphone className="w-5 h-5 text-amber-400 shrink-0" />
+              <h2 className="text-base sm:text-lg font-semibold text-zinc-100 truncate">
+                {t('install.title')}
+              </h2>
+            </div>
+            <button
+              type="button"
+              aria-label="Close install modal"
+              onClick={onClose}
+              className="shrink-0 w-10 h-10 sm:w-9 sm:h-9 flex items-center justify-center rounded-xl text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
           </div>
-          <button
-            type="button"
-            aria-label="Close install modal"
-            onClick={onClose}
-            className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 cursor-pointer"
-          >
-            <X className="w-5 h-5" />
-          </button>
         </div>
 
-        <div className="p-5 space-y-4 max-h-[82vh] overflow-y-auto">
+        <div
+          className="p-4 sm:p-5 space-y-4 overflow-y-auto overscroll-contain flex-1"
+          style={{ paddingBottom: 'max(1.25rem, env(safe-area-inset-bottom))' }}
+        >
           {/* Option 1: Instant App Install (PWA — Android, iOS & Desktop) */}
           <div className="p-4 rounded-xl bg-[#0d0f14] border border-zinc-800 space-y-2.5">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="text-sm font-semibold text-zinc-100 flex items-center gap-1.5">
-                <Sparkles className="w-4 h-4 text-amber-400" />
-                {t('install.pwaTitle')}
+              <h3 className="text-sm font-semibold text-zinc-100 flex items-center gap-1.5 min-w-0">
+                <Sparkles className="w-4 h-4 text-amber-400 shrink-0" />
+                <span className="truncate">{t('install.pwaTitle')}</span>
               </h3>
               {isInstalled && (
-                <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[10px] font-semibold">
+                <span className="shrink-0 px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[10px] font-semibold">
                   {t('install.installed')}
                 </span>
               )}
@@ -101,7 +119,7 @@ export function InstallAppModal({ isOpen, onClose }: InstallAppModalProps) {
                 <button
                   type="button"
                   onClick={() => void promptInstall()}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 font-semibold text-xs cursor-pointer"
+                  className="w-full sm:w-auto min-h-10 inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 font-semibold text-xs cursor-pointer"
                 >
                   <Download className="w-4 h-4" />
                   {t('install.pwaBtn')}
@@ -122,7 +140,7 @@ export function InstallAppModal({ isOpen, onClose }: InstallAppModalProps) {
           {CONFIGURED_APK_URL && (
             <div className="p-4 rounded-xl bg-[#0d0f14] border border-zinc-800 space-y-2.5">
               <h3 className="text-sm font-semibold text-zinc-100 flex items-center gap-1.5">
-                <Download className="w-4 h-4 text-emerald-400" />
+                <Download className="w-4 h-4 text-emerald-400 shrink-0" />
                 {t('install.apkTitle')}
               </h3>
               <p className="text-xs text-zinc-400">{t('install.apkDesc')}</p>
@@ -130,7 +148,7 @@ export function InstallAppModal({ isOpen, onClose }: InstallAppModalProps) {
                 href={CONFIGURED_APK_URL}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 font-semibold text-xs"
+                className="w-full sm:w-auto min-h-10 inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 font-semibold text-xs"
               >
                 <Download className="w-4 h-4" />
                 {t('install.apkBtn')}
@@ -142,18 +160,18 @@ export function InstallAppModal({ isOpen, onClose }: InstallAppModalProps) {
           {shareUrl && (
             <div className="p-4 rounded-xl bg-[#0d0f14] border border-zinc-800 space-y-2.5">
               <h3 className="text-sm font-semibold text-zinc-100 flex items-center gap-1.5">
-                <Share2 className="w-4 h-4 text-indigo-400" />
+                <Share2 className="w-4 h-4 text-indigo-400 shrink-0" />
                 {t('install.shareTitle')}
               </h3>
               <p className="text-xs text-zinc-400">{t('install.shareDesc')}</p>
-              <div className="flex items-center gap-2">
-                <code className="flex-1 px-3 py-2 rounded-lg bg-[#161922] border border-zinc-800 text-xs text-zinc-300 truncate">
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                <code className="flex-1 min-w-0 px-3 py-2 rounded-lg bg-[#161922] border border-zinc-800 text-xs text-zinc-300 truncate">
                   {shareUrl}
                 </code>
                 <button
                   type="button"
                   onClick={() => void handleCopyShareLink()}
-                  className="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-100 text-xs font-semibold cursor-pointer"
+                  className="w-full sm:w-auto min-h-10 shrink-0 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-100 text-xs font-semibold cursor-pointer"
                 >
                   {copied ? (
                     <>

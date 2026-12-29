@@ -139,70 +139,70 @@ export function WatchedDiary({
                 {group.entries.map((item) => (
                   <li
                     key={item.id}
-                    className="rounded-2xl bg-[#161922] border border-zinc-800/80 p-4 flex items-start gap-3.5"
+                    className="rounded-2xl bg-[#161922] border border-zinc-800/80 p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-start gap-3"
                   >
-                    <MediaPoster
-                      src={item.posterUrl}
-                      title={item.title}
-                      mediaType={item.mediaType}
-                      year={item.year}
-                      size="md"
-                      className="shrink-0 w-12 h-18 rounded-lg"
-                    />
+                    <div className="flex items-start gap-3 flex-1 min-w-0">
+                      <MediaPoster
+                        src={item.posterUrl}
+                        title={item.title}
+                        mediaType={item.mediaType}
+                        year={item.year}
+                        size="md"
+                        className="shrink-0 w-12 h-[72px] rounded-xl sm:rounded-lg"
+                      />
 
-                    <div className="flex-1 min-w-0 space-y-1.5">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h4 className="text-sm sm:text-base font-semibold text-zinc-100">
-                          {item.title}
-                        </h4>
-                        {item.year && (
-                          <span className="text-xs text-zinc-500">
-                            ({item.year})
-                          </span>
-                        )}
-                        {item.rating !== undefined && item.rating !== null && (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30 text-xs font-medium">
-                            <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
-                            {item.rating}/10
-                          </span>
+                      <div className="flex-1 min-w-0 space-y-1.5">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                          <h4 className="text-[15px] sm:text-base font-semibold text-zinc-100 leading-snug">
+                            {item.title}
+                          </h4>
+                          {item.year && (
+                            <span className="text-xs text-zinc-500">
+                              ({item.year})
+                            </span>
+                          )}
+                          {item.rating !== undefined && item.rating !== null && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30 text-xs font-medium">
+                              <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
+                              {item.rating}/10
+                            </span>
+                          )}
+                        </div>
+
+                        <p className="text-xs text-zinc-400">
+                          {item.mediaType === 'series'
+                            ? t('common.series')
+                            : t('common.movie')}
+                          {item.mediaType === 'series' && item.seriesProgress
+                            ? ` · S${String(item.seriesProgress.currentSeason).padStart(2, '0')}E${String(item.seriesProgress.currentEpisode).padStart(2, '0')}`
+                            : ''}
+                        </p>
+
+                        {item.notes && (
+                          <p className="text-xs text-zinc-300 bg-[#0d0f14] border border-zinc-800/80 rounded-lg px-3 py-2 leading-relaxed">
+                            {item.notes}
+                          </p>
                         )}
                       </div>
-
-                      <p className="text-xs text-zinc-400">
-                        {item.mediaType === 'series'
-                          ? t('common.series')
-                          : t('common.movie')}
-                        {item.mediaType === 'series' && item.seriesProgress
-                          ? ` · S${String(item.seriesProgress.currentSeason).padStart(2, '0')}E${String(item.seriesProgress.currentEpisode).padStart(2, '0')}`
-                          : ''}
-                      </p>
-
-                      {item.notes && (
-                        <p className="text-xs text-zinc-300 bg-[#0d0f14] border border-zinc-800/80 rounded-lg px-3 py-2">
-                          {item.notes}
-                        </p>
-                      )}
                     </div>
 
-                    <div className="shrink-0 flex items-center gap-1">
+                    <div className="shrink-0 flex items-center justify-end gap-1.5 sm:gap-1 pt-2.5 border-t border-zinc-800/70 sm:border-0 sm:pt-0">
                       <button
                         type="button"
                         disabled={isBusy}
                         onClick={() => onReopen(item)}
                         title="Reopen to Queue"
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs font-medium text-amber-300 border border-zinc-700 disabled:opacity-40 cursor-pointer"
+                        className="min-h-9 sm:min-h-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl sm:rounded-lg bg-zinc-800 hover:bg-zinc-700 active:scale-95 text-xs font-medium text-amber-300 border border-zinc-700 disabled:opacity-40 transition-all cursor-pointer"
                       >
                         <RotateCcw className="w-3.5 h-3.5" />
-                        <span className="hidden sm:inline">
-                          {t('diary.reopen')}
-                        </span>
+                        <span>{t('diary.reopen')}</span>
                       </button>
 
                       <button
                         type="button"
                         aria-label={`Edit ${item.title}`}
                         onClick={() => onEdit(item)}
-                        className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 cursor-pointer"
+                        className="w-9 h-9 sm:w-auto sm:h-auto sm:p-1.5 flex items-center justify-center rounded-xl sm:rounded-lg bg-[#0d0f14] sm:bg-transparent border border-zinc-800/80 sm:border-0 text-zinc-300 sm:text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 active:scale-95 transition-all cursor-pointer"
                       >
                         <Pencil className="w-4 h-4" />
                       </button>
@@ -212,7 +212,7 @@ export function WatchedDiary({
                         disabled={isBusy}
                         aria-label={`Delete ${item.title}`}
                         onClick={() => onDelete(item)}
-                        className="p-1.5 rounded-lg text-zinc-500 hover:text-rose-400 hover:bg-zinc-800 disabled:opacity-40 cursor-pointer"
+                        className="w-9 h-9 sm:w-auto sm:h-auto sm:p-1.5 flex items-center justify-center rounded-xl sm:rounded-lg bg-[#0d0f14] sm:bg-transparent border border-zinc-800/80 sm:border-0 text-zinc-400 sm:text-zinc-500 hover:text-rose-400 hover:bg-rose-500/10 sm:hover:bg-zinc-800 active:scale-95 disabled:opacity-40 transition-all cursor-pointer"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>

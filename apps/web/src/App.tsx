@@ -1,7 +1,6 @@
 import { useCallback, useState } from 'react';
 import {
   AlertTriangle,
-  BookOpenCheck,
   CalendarDays,
   Compass,
   Download,
@@ -80,7 +79,7 @@ export function App() {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-[#0d0f14] flex flex-col items-center justify-center gap-3 text-zinc-400">
+      <div className="min-h-dvh bg-[#0d0f14] flex flex-col items-center justify-center gap-3 text-zinc-400">
         <Loader2 className="w-7 h-7 animate-spin text-amber-400" />
         <p className="text-sm">{t('common.loadingWatchbook')}</p>
       </div>
@@ -192,24 +191,24 @@ export function App() {
   const upNextItem = watchlist.activeItems[0];
 
   return (
-    <div className="min-h-screen bg-[#0d0f14] text-zinc-100 pb-24 sm:pb-12">
+    <div className="min-h-dvh bg-[#0d0f14] text-zinc-100 pb-[calc(5.25rem+env(safe-area-inset-bottom))] sm:pb-12">
       {/* Header */}
       <header className="sticky top-0 z-30 bg-[#0d0f14]/90 backdrop-blur-md border-b border-zinc-800/80">
         <div
-          className={`${activeTab === 'discover' ? 'max-w-6xl' : 'max-w-4xl'} mx-auto px-4 h-16 flex items-center justify-between gap-3 transition-[max-width] duration-200`}
+          className={`${activeTab === 'discover' ? 'max-w-6xl' : 'max-w-4xl'} mx-auto px-3 sm:px-4 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-3 transition-[max-width] duration-200`}
         >
-          <div className="flex items-center gap-3 min-w-0">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
             <div className="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-400 flex items-center justify-center shrink-0">
               <Film className="w-5 h-5" />
             </div>
             <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <h1 className="text-base font-bold tracking-tight text-zinc-100 truncate">
+              <div className="flex items-center gap-1.5 sm:gap-2">
+                <h1 className="text-sm sm:text-base font-bold tracking-tight text-zinc-100 truncate">
                   {activeTeam.name}
                 </h1>
                 <span
                   title={`Sync: ${sync.connectionState}`}
-                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium border ${
+                  className={`shrink-0 inline-flex items-center gap-1 px-1.5 sm:px-2 py-0.5 rounded-full text-[10px] font-medium border ${
                     sync.connectionState === 'live'
                       ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
                       : sync.connectionState === 'connecting'
@@ -222,7 +221,7 @@ export function App() {
                   ) : (
                     <WifiOff className="w-2.5 h-2.5" />
                   )}
-                  <span className="hidden xs:inline">
+                  <span className="sr-only sm:not-sr-only">
                     {sync.connectionState === 'live'
                       ? t('sync.live')
                       : sync.connectionState === 'connecting'
@@ -239,8 +238,11 @@ export function App() {
           </div>
 
           {/* Desktop Navigation & Actions */}
-          <div className="flex items-center gap-2">
-            <nav className="hidden sm:flex items-center p-1 bg-[#161922] border border-zinc-800 rounded-xl">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <nav
+              aria-label="Primary Navigation"
+              className="hidden sm:flex items-center p-1 bg-[#161922] border border-zinc-800 rounded-xl"
+            >
               <button
                 type="button"
                 onClick={() => setActiveTab('queue')}
@@ -274,17 +276,6 @@ export function App() {
               >
                 {t('nav.calendar')}
               </button>
-              <button
-                type="button"
-                onClick={() => setActiveTab('diary')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                  activeTab === 'diary'
-                    ? 'bg-amber-500 text-zinc-950'
-                    : 'text-zinc-400 hover:text-zinc-200'
-                }`}
-              >
-                {t('nav.diary', { count: watchlist.completedItems.length })}
-              </button>
             </nav>
 
             <button
@@ -302,7 +293,7 @@ export function App() {
                 aria-label="Install or Share App"
                 title="Install or Share App"
                 onClick={() => setInstallOpen(true)}
-                className="p-2 rounded-xl bg-[#161922] border border-zinc-800 text-zinc-300 hover:text-amber-300 hover:border-zinc-700 cursor-pointer"
+                className="w-10 h-10 sm:w-auto sm:h-auto sm:p-2 flex items-center justify-center rounded-xl bg-[#161922] border border-zinc-800 text-zinc-300 hover:text-amber-300 hover:border-zinc-700 active:scale-95 transition-transform cursor-pointer"
               >
                 <Download className="w-4 h-4" />
               </button>
@@ -312,7 +303,7 @@ export function App() {
               type="button"
               aria-label="Partner and Space"
               onClick={() => setPartnerOpen(true)}
-              className="p-2 rounded-xl bg-[#161922] border border-zinc-800 text-zinc-300 hover:text-amber-300 hover:border-zinc-700 cursor-pointer"
+              className="w-10 h-10 sm:w-auto sm:h-auto sm:p-2 flex items-center justify-center rounded-xl bg-[#161922] border border-zinc-800 text-zinc-300 hover:text-amber-300 hover:border-zinc-700 active:scale-95 transition-transform cursor-pointer"
             >
               <HeartHandshake className="w-4 h-4" />
             </button>
@@ -321,7 +312,7 @@ export function App() {
               type="button"
               aria-label="Settings"
               onClick={() => setSettingsOpen(true)}
-              className="p-2 rounded-xl bg-[#161922] border border-zinc-800 text-zinc-300 hover:text-amber-300 hover:border-zinc-700 cursor-pointer"
+              className="w-10 h-10 sm:w-auto sm:h-auto sm:p-2 flex items-center justify-center rounded-xl bg-[#161922] border border-zinc-800 text-zinc-300 hover:text-amber-300 hover:border-zinc-700 active:scale-95 transition-transform cursor-pointer"
             >
               <Settings className="w-4 h-4" />
             </button>
@@ -331,7 +322,7 @@ export function App() {
 
       {/* Main Content */}
       <main
-        className={`${activeTab === 'discover' ? 'max-w-6xl' : 'max-w-4xl'} mx-auto px-4 pt-6 space-y-6 transition-[max-width] duration-200`}
+        className={`${activeTab === 'discover' ? 'max-w-6xl' : 'max-w-4xl'} mx-auto px-3 sm:px-4 pt-4 sm:pt-6 space-y-5 sm:space-y-6 transition-[max-width] duration-200`}
       >
         {/* Non-blocking Conflict / Sync Banner */}
         {syncNotice && (
@@ -411,6 +402,7 @@ export function App() {
             country={country}
             existingItems={watchlist.items}
             onAdd={(payload) => watchlist.addItemMutation.mutateAsync(payload)}
+            onRemove={(itemId) => watchlist.deleteItemMutation.mutateAsync(itemId)}
           />
         ) : activeTab === 'calendar' ? (
           <ScheduleCalendar
@@ -434,60 +426,57 @@ export function App() {
       {/* Mobile Bottom Navigation */}
       <nav
         aria-label="Mobile Navigation"
-        className="sm:hidden fixed bottom-0 inset-x-0 z-30 bg-[#12151d]/95 backdrop-blur-md border-t border-zinc-800 px-3 py-2 flex items-center justify-around"
+        className="sm:hidden fixed bottom-0 inset-x-0 z-30 bg-[#12151d]/95 backdrop-blur-md border-t border-zinc-800/90 px-2 pt-1.5 grid grid-cols-4 items-center gap-1"
         style={{ paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom))' }}
       >
         <button
           type="button"
           onClick={() => setActiveTab('queue')}
-          className={`flex flex-col items-center gap-0.5 px-2 py-1 rounded-xl text-[11px] font-medium ${
-            activeTab === 'queue' ? 'text-amber-400' : 'text-zinc-400'
+          className={`min-h-12 flex flex-col items-center justify-center gap-0.5 px-1 py-1 rounded-xl text-[11px] font-medium transition-colors ${
+            activeTab === 'queue'
+              ? 'text-amber-400 bg-amber-500/10'
+              : 'text-zinc-400 active:bg-zinc-800/60'
           }`}
         >
-          <ListOrdered className="w-5 h-5" />
-          {t('nav.queue', { count: watchlist.activeItems.length })}
+          <ListOrdered className="w-5 h-5 shrink-0" />
+          <span className="truncate max-w-full">
+            {t('nav.queue', { count: watchlist.activeItems.length })}
+          </span>
         </button>
 
         <button
           type="button"
           onClick={() => setActiveTab('discover')}
-          className={`flex flex-col items-center gap-0.5 px-2 py-1 rounded-xl text-[11px] font-medium ${
-            activeTab === 'discover' ? 'text-amber-400' : 'text-zinc-400'
+          className={`min-h-12 flex flex-col items-center justify-center gap-0.5 px-1 py-1 rounded-xl text-[11px] font-medium transition-colors ${
+            activeTab === 'discover'
+              ? 'text-amber-400 bg-amber-500/10'
+              : 'text-zinc-400 active:bg-zinc-800/60'
           }`}
         >
-          <Compass className="w-5 h-5" />
-          {t('nav.library')}
+          <Compass className="w-5 h-5 shrink-0" />
+          <span className="truncate max-w-full">{t('nav.library')}</span>
         </button>
 
         <button
           type="button"
           onClick={() => setSearchOpen(true)}
-          className="flex items-center gap-1 px-3 py-2 rounded-full bg-amber-500 text-zinc-950 font-semibold text-xs shadow-lg shadow-amber-500/20"
+          className="h-11 flex items-center justify-center gap-1 px-2.5 rounded-2xl bg-amber-500 active:scale-95 text-zinc-950 font-semibold text-xs shadow-lg shadow-amber-500/20 transition-transform"
         >
-          <Plus className="w-4 h-4" />
-          {t('nav.add')}
+          <Plus className="w-4 h-4 shrink-0" />
+          <span className="truncate">{t('nav.add')}</span>
         </button>
 
         <button
           type="button"
           onClick={() => setActiveTab('calendar')}
-          className={`flex flex-col items-center gap-0.5 px-2 py-1 rounded-xl text-[11px] font-medium ${
-            activeTab === 'calendar' ? 'text-amber-400' : 'text-zinc-400'
+          className={`min-h-12 flex flex-col items-center justify-center gap-0.5 px-1 py-1 rounded-xl text-[11px] font-medium transition-colors ${
+            activeTab === 'calendar'
+              ? 'text-amber-400 bg-amber-500/10'
+              : 'text-zinc-400 active:bg-zinc-800/60'
           }`}
         >
-          <CalendarDays className="w-5 h-5" />
-          {t('nav.calendar')}
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab('diary')}
-          className={`flex flex-col items-center gap-0.5 px-2 py-1 rounded-xl text-[11px] font-medium ${
-            activeTab === 'diary' ? 'text-amber-400' : 'text-zinc-400'
-          }`}
-        >
-          <BookOpenCheck className="w-5 h-5" />
-          {t('nav.diary', { count: watchlist.completedItems.length })}
+          <CalendarDays className="w-5 h-5 shrink-0" />
+          <span className="truncate max-w-full">{t('nav.calendar')}</span>
         </button>
       </nav>
 
@@ -496,8 +485,10 @@ export function App() {
         isOpen={searchOpen}
         teamId={activeTeamId}
         country={country}
+        existingItems={watchlist.items}
         onClose={() => setSearchOpen(false)}
         onAdd={(payload) => watchlist.addItemMutation.mutateAsync(payload)}
+        onRemove={(itemId) => watchlist.deleteItemMutation.mutateAsync(itemId)}
       />
 
       <EditItemModal
@@ -515,7 +506,9 @@ export function App() {
       <SettingsModal
         isOpen={settingsOpen}
         isRefreshingDaily={sync.isRefreshingDaily}
+        completedCount={watchlist.completedItems.length}
         onClose={() => setSettingsOpen(false)}
+        onOpenDiary={() => setActiveTab('diary')}
         onManualRefresh={() => sync.triggerDailyRefresh(true)}
       />
 

@@ -216,7 +216,7 @@ export function ScheduleCalendar({
           <button
             type="button"
             onClick={() => setShowConfig((s) => !s)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-zinc-800/90 hover:bg-zinc-700 text-xs font-medium text-zinc-200 border border-zinc-700/80 cursor-pointer"
+            className="min-h-9 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-zinc-800/90 hover:bg-zinc-700 text-xs font-medium text-zinc-200 border border-zinc-700/80 cursor-pointer"
           >
             <SlidersHorizontal className="w-3.5 h-3.5 text-amber-400" />
             {showConfig ? t('calendar.hideRoutine') : t('calendar.editRoutine')}
@@ -226,35 +226,35 @@ export function ScheduleCalendar({
         {showConfig && (
           <div className="pt-3 border-t border-zinc-800/80 space-y-4">
             {/* Presets */}
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-[11px] font-medium text-zinc-500 mr-1">
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 sm:flex-wrap">
+              <span className="text-[11px] font-medium text-zinc-500 mr-1 shrink-0">
                 {t('calendar.presets')}
               </span>
               <button
                 type="button"
                 onClick={() => applyPreset('weekend_35')}
-                className="px-2.5 py-1 rounded-lg bg-[#0d0f14] hover:bg-zinc-800 border border-zinc-800 text-[11px] text-zinc-300 cursor-pointer"
+                className="shrink-0 min-h-8 px-2.5 py-1 rounded-lg bg-[#0d0f14] hover:bg-zinc-800 border border-zinc-800 text-[11px] text-zinc-300 cursor-pointer"
               >
                 {t('calendar.presetWeekend35')}
               </button>
               <button
                 type="button"
                 onClick={() => applyPreset('weekend_4')}
-                className="px-2.5 py-1 rounded-lg bg-[#0d0f14] hover:bg-zinc-800 border border-zinc-800 text-[11px] text-zinc-300 cursor-pointer"
+                className="shrink-0 min-h-8 px-2.5 py-1 rounded-lg bg-[#0d0f14] hover:bg-zinc-800 border border-zinc-800 text-[11px] text-zinc-300 cursor-pointer"
               >
                 {t('calendar.presetWeekend4')}
               </button>
               <button
                 type="button"
                 onClick={() => applyPreset('fri_sun')}
-                className="px-2.5 py-1 rounded-lg bg-[#0d0f14] hover:bg-zinc-800 border border-zinc-800 text-[11px] text-zinc-300 cursor-pointer"
+                className="shrink-0 min-h-8 px-2.5 py-1 rounded-lg bg-[#0d0f14] hover:bg-zinc-800 border border-zinc-800 text-[11px] text-zinc-300 cursor-pointer"
               >
                 {t('calendar.presetFriSun')}
               </button>
               <button
                 type="button"
                 onClick={() => applyPreset('daily_2')}
-                className="px-2.5 py-1 rounded-lg bg-[#0d0f14] hover:bg-zinc-800 border border-zinc-800 text-[11px] text-zinc-300 cursor-pointer"
+                className="shrink-0 min-h-8 px-2.5 py-1 rounded-lg bg-[#0d0f14] hover:bg-zinc-800 border border-zinc-800 text-[11px] text-zinc-300 cursor-pointer"
               >
                 {t('calendar.presetDaily2')}
               </button>
@@ -268,17 +268,17 @@ export function ScheduleCalendar({
                 return (
                   <div
                     key={day.key}
-                    className={`rounded-xl p-2.5 border transition-colors flex flex-col items-center gap-2 ${
+                    className={`rounded-xl p-2 sm:p-2.5 border transition-colors flex flex-row sm:flex-col items-center justify-between sm:justify-center gap-2 ${
                       enabled
                         ? 'bg-amber-500/10 border-amber-500/40'
-                        : 'bg-[#0d0f14] border-zinc-800/80 opacity-70'
+                        : 'bg-[#0d0f14] border-zinc-800/80 opacity-75'
                     }`}
                   >
                     <button
                       type="button"
                       aria-pressed={enabled}
                       onClick={() => toggleWeekday(day.key)}
-                      className={`w-full py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                      className={`min-h-8 min-w-12 sm:w-full px-2.5 sm:px-0 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                         enabled
                           ? 'bg-amber-500 text-zinc-950'
                           : 'bg-zinc-800/80 text-zinc-400 hover:text-zinc-200'
@@ -291,6 +291,7 @@ export function ScheduleCalendar({
                       <div className="flex items-center gap-1">
                         <input
                           type="number"
+                          inputMode="decimal"
                           aria-label={`${day.label} hours`}
                           min={0.5}
                           max={16}
@@ -302,12 +303,12 @@ export function ScheduleCalendar({
                               setDayHours(day.key, val);
                             }
                           }}
-                          className="w-12 px-1.5 py-1 bg-[#0d0f14] border border-zinc-700 rounded-md text-center text-xs font-semibold text-zinc-100"
+                          className="w-14 sm:w-12 min-h-8 px-1.5 py-1 bg-[#0d0f14] border border-zinc-700 rounded-md text-center text-base sm:text-xs font-semibold text-zinc-100"
                         />
                         <span className="text-[11px] text-zinc-400">h</span>
                       </div>
                     ) : (
-                      <span className="text-[11px] text-zinc-600 py-1">
+                      <span className="text-[11px] text-zinc-500 py-1 px-1">
                         {t('calendar.off')}
                       </span>
                     )}
@@ -333,7 +334,7 @@ export function ScheduleCalendar({
                         : null,
                     }))
                   }
-                  className="w-full px-3 py-2 bg-[#0d0f14] border border-zinc-800 rounded-xl text-xs text-zinc-100"
+                  className="w-full min-h-10 px-3 py-2 bg-[#0d0f14] border border-zinc-800 rounded-xl text-base sm:text-xs text-zinc-100"
                 >
                   <option value="">{t('calendar.fitByHours')}</option>
                   <option value="1">{t('calendar.moviesPerDay', { n: 1 })}</option>
@@ -357,7 +358,7 @@ export function ScheduleCalendar({
                         : null,
                     }))
                   }
-                  className="w-full px-3 py-2 bg-[#0d0f14] border border-zinc-800 rounded-xl text-xs text-zinc-100"
+                  className="w-full min-h-10 px-3 py-2 bg-[#0d0f14] border border-zinc-800 rounded-xl text-base sm:text-xs text-zinc-100"
                 >
                   <option value="">{t('calendar.fitByHours')}</option>
                   <option value="1">{t('calendar.moviesPerWeek', { n: 1 })}</option>
@@ -381,7 +382,7 @@ export function ScheduleCalendar({
                       episodesPerSession: Number(e.target.value) || 1,
                     }))
                   }
-                  className="w-full px-3 py-2 bg-[#0d0f14] border border-zinc-800 rounded-xl text-xs text-zinc-100"
+                  className="w-full min-h-10 px-3 py-2 bg-[#0d0f14] border border-zinc-800 rounded-xl text-base sm:text-xs text-zinc-100"
                 >
                   <option value="1">{t('calendar.epsPerDay', { n: 1 })}</option>
                   <option value="2">{t('calendar.epsPerDay', { n: 2 })}</option>
@@ -391,8 +392,8 @@ export function ScheduleCalendar({
               </label>
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-              <label className="inline-flex items-center gap-2 text-xs text-zinc-300 cursor-pointer">
+            <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-3 pt-1">
+              <label className="inline-flex items-center gap-2.5 text-xs text-zinc-300 cursor-pointer min-h-9">
                 <input
                   type="checkbox"
                   checked={prefs.alternateMediaTypes}
@@ -402,12 +403,12 @@ export function ScheduleCalendar({
                       alternateMediaTypes: e.target.checked,
                     }))
                   }
-                  className="rounded border-zinc-700 bg-[#0d0f14] text-amber-500"
+                  className="w-4 h-4 rounded border-zinc-700 bg-[#0d0f14] text-amber-500"
                 />
                 {t('calendar.alternateLabel')}
               </label>
 
-              <div className="flex items-center gap-2.5">
+              <div className="flex flex-wrap items-center gap-2.5">
                 {savedNotice && (
                   <span className="inline-flex items-center gap-1 text-xs text-emerald-400">
                     <Check className="w-3.5 h-3.5" /> {t('calendar.syncedPartner')}
@@ -417,7 +418,7 @@ export function ScheduleCalendar({
                   type="button"
                   disabled={saving}
                   onClick={() => void handleSave()}
-                  className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-zinc-950 font-semibold text-xs cursor-pointer"
+                  className="w-full sm:w-auto min-h-10 px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 active:scale-[0.99] disabled:opacity-50 text-zinc-950 font-semibold text-xs transition-all cursor-pointer"
                 >
                   {saving ? t('common.saving') : t('calendar.saveRoutine')}
                 </button>
@@ -553,7 +554,7 @@ export function ScheduleCalendar({
                       {day.slots.map((slot) => (
                         <li
                           key={slot.slotKey}
-                          className="p-2.5 rounded-xl bg-[#0d0f14] border border-zinc-800/80 flex items-center gap-3"
+                          className="p-2.5 sm:p-3 rounded-xl bg-[#0d0f14] border border-zinc-800/80 flex items-center gap-3"
                         >
                           <MediaPoster
                             src={slot.item.posterUrl}
@@ -564,13 +565,13 @@ export function ScheduleCalendar({
                             className="shrink-0 w-10 h-14 rounded-lg"
                           />
 
-                          <div className="flex-1 min-w-0 space-y-0.5">
+                          <div className="flex-1 min-w-0 space-y-1">
                             <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="text-sm font-semibold text-zinc-100 truncate">
+                              <span className="text-sm font-semibold text-zinc-100 leading-snug line-clamp-2 sm:line-clamp-1">
                                 {slot.item.title}
                               </span>
                               {slot.episodePointer && (
-                                <span className="px-1.5 py-0.5 rounded bg-indigo-500/15 text-indigo-300 border border-indigo-500/25 text-[10px] font-semibold">
+                                <span className="shrink-0 px-1.5 py-0.5 rounded bg-indigo-500/15 text-indigo-300 border border-indigo-500/25 text-[10px] font-semibold">
                                   S
                                   {String(slot.episodePointer.season).padStart(
                                     2,
@@ -584,7 +585,7 @@ export function ScheduleCalendar({
                                 </span>
                               )}
                               {slot.isNewReleaseDate && (
-                                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30 text-[10px] font-semibold">
+                                <span className="shrink-0 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30 text-[10px] font-semibold">
                                   <Sparkles className="w-2.5 h-2.5" />{' '}
                                   {t('calendar.newEp')}
                                 </span>
@@ -610,7 +611,7 @@ export function ScheduleCalendar({
                           <button
                             type="button"
                             onClick={() => onEditItem(slot.item)}
-                            className="shrink-0 px-2.5 py-1.5 rounded-lg bg-zinc-800/80 hover:bg-zinc-700 text-[11px] font-medium text-zinc-300 cursor-pointer"
+                            className="shrink-0 min-h-9 px-3 py-1.5 rounded-xl sm:rounded-lg bg-zinc-800/80 hover:bg-zinc-700 active:scale-95 text-[11px] font-medium text-zinc-200 transition-all cursor-pointer"
                           >
                             {t('common.details')}
                           </button>

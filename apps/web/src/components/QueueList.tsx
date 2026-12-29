@@ -60,14 +60,16 @@ export function QueueList({
 
   return (
     <section aria-label="Ordered Watch Queue" className="space-y-3">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-0.5">
         <div className="flex items-center gap-2">
-          <ListOrdered className="w-4 h-4 text-amber-400" />
+          <ListOrdered className="w-4 h-4 text-amber-400 shrink-0" />
           <h2 className="text-base font-semibold text-zinc-100">
             {t('queue.title', { count: items.length })}
           </h2>
         </div>
-        <span className="text-xs text-zinc-500">{t('queue.reorderHint')}</span>
+        <span className="text-[11px] sm:text-xs text-zinc-500">
+          {t('queue.reorderHint')}
+        </span>
       </div>
 
       <DndContext
