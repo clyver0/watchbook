@@ -15,6 +15,11 @@ export interface CoreAppConfig {
   corsOrigins: string[];
   defaultCountry: string;
   tmdbApiKey?: string;
+  geminiApiKey?: string;
+  geminiModel?: string;
+  openaiApiKey?: string;
+  openaiModel?: string;
+  aiTimeoutMs?: number;
   providerTimeoutMs: number;
   addEnrichTimeoutMs: number;
   enableSse?: boolean;
@@ -106,6 +111,12 @@ export function createCoreApp(options: CreateCoreAppOptions): Hono {
       jwtSecret: config.jwtSecret,
       httpFetch,
       timeoutMs: config.providerTimeoutMs,
+      tmdbApiKey: config.tmdbApiKey,
+      geminiApiKey: config.geminiApiKey,
+      geminiModel: config.geminiModel,
+      openaiApiKey: config.openaiApiKey,
+      openaiModel: config.openaiModel,
+      aiTimeoutMs: config.aiTimeoutMs,
     }),
   );
 

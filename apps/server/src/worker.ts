@@ -10,6 +10,11 @@ export interface WorkerEnv {
   DEFAULT_COUNTRY?: string;
   CORS_ORIGINS?: string;
   TMDB_API_KEY?: string;
+  GEMINI_API_KEY?: string;
+  GEMINI_MODEL?: string;
+  OPENAI_API_KEY?: string;
+  OPENAI_MODEL?: string;
+  AI_TIMEOUT_MS?: string;
   ENABLE_SSE?: string;
 }
 
@@ -41,6 +46,12 @@ export default {
       new Set([url.origin, ...parseOrigins(env.CORS_ORIGINS)]),
     );
 
+    const aiTimeoutRaw = Number(env.AI_TIMEOUT_MS);
+    const aiTimeoutMs =
+      Number.isFinite(aiTimeoutRaw) && aiTimeoutRaw > 0
+        ? Math.round(aiTimeoutRaw)
+        : 3500;
+
     const app = createCoreApp({
       db: createD1Client(env.DB),
       config: {
@@ -50,6 +61,11 @@ export default {
         corsOrigins,
         defaultCountry,
         tmdbApiKey: env.TMDB_API_KEY?.trim() || undefined,
+        geminiApiKey: env.GEMINI_API_KEY?.trim() || undefined,
+        geminiModel: env.GEMINI_MODEL?.trim() || undefined,
+        openaiApiKey: env.OPENAI_API_KEY?.trim() || undefined,
+        openaiModel: env.OPENAI_MODEL?.trim() || undefined,
+        aiTimeoutMs,
         providerTimeoutMs: 5000,
         addEnrichTimeoutMs: 4000,
         enableSse: env.ENABLE_SSE === 'true',

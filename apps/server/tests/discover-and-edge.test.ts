@@ -155,6 +155,98 @@ describe('Discover Library & Edge/D1 readiness', () => {
     expect(detail?.trailerYoutubeId).toBe('qtRKdVHc-cE');
   });
 
+  it('collects extra photos from TMDB, Cinemeta background/stills, and TVMaze fallback in getMediaDetails', async () => {
+    const mockFetch = async (input: string | URL | Request) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.includes('/meta/movie/tt2582802.json')) {
+        return jsonResponse({
+          meta: {
+            id: 'tt2582802',
+            name: 'Whiplash',
+            year: 2014,
+            moviedb_id: 244786,
+            poster: 'https://images.example.com/whiplash-poster.jpg',
+            background: 'https://images.example.com/whiplash-bg.jpg',
+            description: 'A young drummer.',
+          },
+        });
+      }
+      if (url.includes('api.themoviedb.org/3/movie/244786/images')) {
+        return jsonResponse({
+          backdrops: [
+            { file_path: '/bg1.jpg', iso_639_1: null, vote_count: 50 },
+            { file_path: '/bg2.jpg', iso_639_1: 'en', vote_count: 10 },
+          ],
+          posters: [{ file_path: '/p1.jpg', iso_639_1: 'en' }],
+        });
+      }
+      if (url.includes('/meta/series/tt11280740.json')) {
+        return jsonResponse({
+          meta: {
+            id: 'tt11280740',
+            name: 'Severance',
+            year: 2022,
+            background: 'https://images.example.com/sev-bg.jpg',
+            videos: [
+              {
+                season: 1,
+                episode: 1,
+                title: 'Good News About Hell',
+                thumbnail: 'https://images.example.com/sev-s1e1.jpg',
+              },
+            ],
+          },
+        });
+      }
+      if (url.includes('api.tvmaze.com/lookup/shows?imdb=tt11280740')) {
+        return jsonResponse({ id: 44933 });
+      }
+      if (url.includes('api.tvmaze.com/shows/44933/images')) {
+        return jsonResponse([
+          {
+            type: 'background',
+            resolutions: {
+              original: { url: 'https://static.tvmaze.com/sev-bg-2.jpg' },
+              medium: { url: 'https://static.tvmaze.com/sev-bg-2-med.jpg' },
+            },
+          },
+        ]);
+      }
+      return jsonResponse({});
+    };
+
+    const movieDetail = await getMediaDetails({
+      mediaType: 'movie',
+      imdbId: 'tt2582802',
+      tmdbApiKey: 'test-tmdb-key',
+      httpFetch: mockFetch as typeof fetch,
+      timeoutMs: 2000,
+    });
+
+    expect(movieDetail?.images?.length).toBe(4);
+    expect(movieDetail?.images?.[0]?.url).toBe(
+      'https://image.tmdb.org/t/p/w1280/bg1.jpg',
+    );
+    expect(movieDetail?.images?.some((i) => i.url.includes('whiplash-bg.jpg'))).toBe(
+      true,
+    );
+
+    const seriesDetail = await getMediaDetails({
+      mediaType: 'series',
+      imdbId: 'tt11280740',
+      httpFetch: mockFetch as typeof fetch,
+      timeoutMs: 2000,
+    });
+
+    expect(seriesDetail?.images?.length).toBe(3);
+    expect(
+      seriesDetail?.images?.find((i) => i.kind === 'still')?.caption,
+    ).toBe('S01E01 · Good News About Hell');
+    expect(
+      seriesDetail?.images?.some((i) => i.url.includes('tvmaze.com/sev-bg-2.jpg')),
+    ).toBe(true);
+  });
+
   it('hashes and verifies passwords with edge-safe PBKDF2 and works on D1 client with SSE disabled', async () => {
     const hash = await hashPassword('couple-secret-123');
     expect(hash.startsWith('pbkdf2$100000$')).toBe(true);

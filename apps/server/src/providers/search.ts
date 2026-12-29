@@ -1,8 +1,10 @@
-import type {
-  ExternalIds,
-  MediaSearchResult,
-  MediaSearchType,
-  MediaType,
+import {
+  parseAwardsSummary,
+  type ExternalIds,
+  type MediaSearchResult,
+  type MediaSearchType,
+  type MediaType,
+  type PersonSuggestion,
 } from '@watchbook/shared';
 import { fetchJsonWithTimeout, type HttpFetch } from './http.js';
 
@@ -16,6 +18,7 @@ export interface CinemetaMetaRaw {
   background?: string;
   description?: string;
   imdb_id?: string;
+  moviedb_id?: number | string;
   imdbRating?: number | string;
   runtime?: string | number;
   genres?: string[];
@@ -24,8 +27,18 @@ export interface CinemetaMetaRaw {
   trailerStreams?: Array<{ title?: string; ytId?: string }>;
   director?: string[] | string;
   cast?: string[];
+  writer?: string[] | string;
   country?: string;
   awards?: string;
+  videos?: Array<{
+    id?: string;
+    title?: string;
+    name?: string;
+    season?: number;
+    episode?: number;
+    thumbnail?: string;
+    overview?: string;
+  }>;
 }
 
 interface CinemetaSearchResponse {
@@ -36,6 +49,8 @@ interface ImdbSuggestionResponse {
   d?: Array<{
     id?: string;
     l?: string;
+    s?: string;
+    rank?: number;
     qid?: string;
     q?: string;
     y?: number;
@@ -131,6 +146,39 @@ export function extractTrailerInfo(
   };
 }
 
+function parseStringListField(raw: string[] | string | undefined): string[] {
+  if (Array.isArray(raw)) {
+    return Array.from(
+      new Set(raw.map((entry) => entry.trim()).filter(Boolean)),
+    );
+  }
+  if (typeof raw === 'string' && raw.trim()) {
+    return Array.from(
+      new Set(
+        raw
+          .split(',')
+          .map((entry) => entry.trim())
+          .filter(Boolean),
+      ),
+    );
+  }
+  return [];
+}
+
+function parsePositiveIntId(raw: number | string | undefined): number | undefined {
+  if (typeof raw === 'number' && Number.isInteger(raw) && raw > 0) {
+    return raw;
+  }
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim();
+    if (/^\d+$/.test(trimmed)) {
+      const parsed = Number.parseInt(trimmed, 10);
+      if (Number.isInteger(parsed) && parsed > 0) return parsed;
+    }
+  }
+  return undefined;
+}
+
 export function mapCinemetaMetaToResult(
   meta: CinemetaMetaRaw,
   mediaType: MediaType,
@@ -142,6 +190,7 @@ export function mapCinemetaMetaToResult(
   const rawId = meta.imdb_id ?? meta.id;
   const imdbId =
     typeof rawId === 'string' && rawId.startsWith('tt') ? rawId : undefined;
+  const tmdbId = parsePositiveIntId(meta.moviedb_id);
   const year = parseYear(meta.year ?? meta.releaseInfo);
   const imdbRating = parseImdbRating(meta.imdbRating);
   const runtimeMinutes = parseRuntimeMinutes(meta.runtime);
@@ -153,15 +202,18 @@ export function mapCinemetaMetaToResult(
   const genres = Array.from(
     new Set(rawGenres.map((g) => g.trim()).filter(Boolean)),
   );
-  const director = Array.isArray(meta.director)
-    ? meta.director.map((d) => d.trim()).filter(Boolean)
-    : typeof meta.director === 'string' && meta.director.trim()
-      ? [meta.director.trim()]
-      : [];
+  const director = parseStringListField(meta.director);
   const cast = Array.isArray(meta.cast)
-    ? meta.cast.map((c) => c.trim()).filter(Boolean).slice(0, 8)
+    ? meta.cast.map((c) => c.trim()).filter(Boolean).slice(0, 12)
     : [];
+  const writer = parseStringListField(meta.writer);
+  const awards = meta.awards?.trim() || undefined;
+  const awardsSummary = awards ? parseAwardsSummary(awards) : undefined;
   const trailer = extractTrailerInfo(meta, title, year);
+  const externalIds: ExternalIds = {
+    ...(imdbId ? { imdbId } : {}),
+    ...(tmdbId !== undefined ? { tmdbId } : {}),
+  };
 
   return {
     mediaType,
@@ -179,9 +231,11 @@ export function mapCinemetaMetaToResult(
     trailerUrl: trailer.trailerUrl,
     ...(director.length > 0 ? { director } : {}),
     ...(cast.length > 0 ? { cast } : {}),
+    ...(writer.length > 0 ? { writer } : {}),
     ...(meta.country?.trim() ? { country: meta.country.trim() } : {}),
-    ...(meta.awards?.trim() ? { awards: meta.awards.trim() } : {}),
-    externalIds: imdbId ? { imdbId } : {},
+    ...(awards ? { awards } : {}),
+    ...(awardsSummary ? { awardsSummary } : {}),
+    externalIds,
     source,
   };
 }
@@ -221,7 +275,7 @@ async function searchImdbSuggestion(
   type: MediaSearchType,
   httpFetch: HttpFetch,
   timeoutMs: number,
-): Promise<MediaSearchResult[]> {
+): Promise<{ results: MediaSearchResult[]; people: PersonSuggestion[] }> {
   const url = `https://v3.sg.media-imdb.com/suggestion/x/${encodeURIComponent(query)}.json`;
   const data = await fetchJsonWithTimeout<ImdbSuggestionResponse>(
     httpFetch,
@@ -231,11 +285,38 @@ async function searchImdbSuggestion(
   );
   const list = Array.isArray(data?.d) ? data.d : [];
   const results: MediaSearchResult[] = [];
+  const rawPeople: Array<{
+    person: PersonSuggestion;
+    rank: number;
+    index: number;
+  }> = [];
 
-  for (const item of list) {
-    const title = item.l?.trim();
+  list.forEach((item, index) => {
+    const label = item.l?.trim();
     const id = item.id?.trim();
-    if (!title || !id || !id.startsWith('tt')) continue;
+    if (!label || !id) return;
+
+    if (id.startsWith('nm')) {
+      const knownFor = item.s?.trim() || undefined;
+      const imageUrl = item.i?.imageUrl?.trim() || undefined;
+      rawPeople.push({
+        person: {
+          id,
+          name: label,
+          ...(knownFor ? { knownFor } : {}),
+          ...(imageUrl ? { imageUrl } : {}),
+          source: 'imdb',
+        },
+        rank:
+          typeof item.rank === 'number' && Number.isFinite(item.rank)
+            ? item.rank
+            : Number.POSITIVE_INFINITY,
+        index,
+      });
+      return;
+    }
+
+    if (!id.startsWith('tt')) return;
 
     const qid = (item.qid ?? item.q ?? '').toLowerCase();
     let mediaType: MediaType | null = null;
@@ -249,22 +330,168 @@ async function searchImdbSuggestion(
     ) {
       mediaType = 'series';
     }
-    if (!mediaType) continue;
-    if (type !== 'all' && mediaType !== type) continue;
+    if (!mediaType) return;
+    if (type !== 'all' && mediaType !== type) return;
 
     const year = parseYear(item.y);
     results.push({
       mediaType,
-      title,
+      title: label,
       ...(year !== undefined ? { year } : {}),
       ...(item.i?.imageUrl ? { posterUrl: item.i.imageUrl } : {}),
-      trailerUrl: buildYoutubeSearchTrailerUrl(title, year),
+      trailerUrl: buildYoutubeSearchTrailerUrl(label, year),
       externalIds: { imdbId: id },
       source: 'imdb_suggestion',
     });
+  });
+
+  rawPeople.sort((a, b) => {
+    if (a.rank !== b.rank) return a.rank - b.rank;
+    return a.index - b.index;
+  });
+
+  const seenPeople = new Set<string>();
+  const people: PersonSuggestion[] = [];
+  for (const entry of rawPeople) {
+    if (seenPeople.has(entry.person.id)) continue;
+    seenPeople.add(entry.person.id);
+    people.push(entry.person);
+    if (people.length >= 8) break;
   }
 
-  return results;
+  return { results, people };
+}
+
+interface TmdbSearchPersonItem {
+  id?: number;
+  name?: string;
+  known_for_department?: string;
+  profile_path?: string | null;
+  known_for?: Array<{ title?: string; name?: string }>;
+}
+
+interface TmdbSearchPersonResponse {
+  results?: TmdbSearchPersonItem[];
+}
+
+const PEOPLE_CACHE_TTL_MS = 30 * 60 * 1000;
+const MAX_PEOPLE_CACHE_ENTRIES = 300;
+const peopleProfileCache = new Map<
+  string,
+  { expiresAt: number; people: PersonSuggestion[] }
+>();
+
+export function clearPeopleProfileCache(): void {
+  peopleProfileCache.clear();
+}
+
+async function searchTmdbPeopleProfiles(
+  query: string,
+  tmdbApiKey: string,
+  httpFetch: HttpFetch,
+  timeoutMs: number,
+): Promise<PersonSuggestion[]> {
+  const url = `https://api.themoviedb.org/3/search/person?api_key=${encodeURIComponent(tmdbApiKey)}&query=${encodeURIComponent(query)}`;
+  const data = await fetchJsonWithTimeout<TmdbSearchPersonResponse>(
+    httpFetch,
+    url,
+    {},
+    timeoutMs,
+  );
+  const items = Array.isArray(data?.results) ? data.results : [];
+  const out: PersonSuggestion[] = [];
+
+  for (const item of items.slice(0, 8)) {
+    const name = item.name?.trim();
+    if (!name || typeof item.id !== 'number') continue;
+    const credits = (item.known_for ?? [])
+      .map((k) => k.title?.trim() || k.name?.trim())
+      .filter((t): t is string => Boolean(t))
+      .slice(0, 2);
+    const dept = item.known_for_department?.trim();
+    const knownForParts = [dept, ...credits].filter(Boolean);
+    const imageUrl = item.profile_path
+      ? `https://image.tmdb.org/t/p/w185${item.profile_path}`
+      : undefined;
+    out.push({
+      id: `tmdb:${item.id}`,
+      name,
+      ...(knownForParts.length > 0 ? { knownFor: knownForParts.join(', ') } : {}),
+      ...(imageUrl ? { imageUrl } : {}),
+      source: 'tmdb',
+    });
+  }
+
+  return out;
+}
+
+export async function searchPeopleProfiles(params: {
+  query: string;
+  limit?: number;
+  tmdbApiKey?: string;
+  httpFetch: HttpFetch;
+  timeoutMs: number;
+}): Promise<PersonSuggestion[]> {
+  const trimmed = params.query.trim();
+  if (trimmed.length < 2) return [];
+  const limit = Math.max(1, Math.min(12, params.limit ?? 8));
+  const cacheKey = `${params.tmdbApiKey ? 'tmdb' : 'imdb'}:${trimmed.toLowerCase()}`;
+  const now = Date.now();
+  const cached = peopleProfileCache.get(cacheKey);
+  if (cached && cached.expiresAt > now) {
+    peopleProfileCache.delete(cacheKey);
+    peopleProfileCache.set(cacheKey, cached);
+    return cached.people.slice(0, limit);
+  }
+  if (cached) {
+    peopleProfileCache.delete(cacheKey);
+  }
+
+  const [imdbSettled, tmdbSettled] = await Promise.allSettled([
+    searchImdbSuggestion(trimmed, 'all', params.httpFetch, params.timeoutMs),
+    params.tmdbApiKey
+      ? searchTmdbPeopleProfiles(
+          trimmed,
+          params.tmdbApiKey,
+          params.httpFetch,
+          params.timeoutMs,
+        )
+      : Promise.resolve<PersonSuggestion[]>([]),
+  ]);
+
+  const imdbPeople =
+    imdbSettled.status === 'fulfilled' ? imdbSettled.value.people : [];
+  const tmdbPeople =
+    tmdbSettled.status === 'fulfilled' ? tmdbSettled.value : [];
+
+  const mergedByKey = new Map<string, PersonSuggestion>();
+  for (const person of [...imdbPeople, ...tmdbPeople]) {
+    const key = normalizeForMatch(person.name);
+    if (!key) continue;
+    const existing = mergedByKey.get(key);
+    if (!existing) {
+      mergedByKey.set(key, person);
+    } else {
+      mergedByKey.set(key, {
+        ...existing,
+        imageUrl: existing.imageUrl ?? person.imageUrl,
+        knownFor: existing.knownFor ?? person.knownFor,
+      });
+    }
+  }
+
+  const people = Array.from(mergedByKey.values()).slice(0, 12);
+
+  if (peopleProfileCache.size >= MAX_PEOPLE_CACHE_ENTRIES) {
+    const oldest = peopleProfileCache.keys().next().value;
+    if (oldest) peopleProfileCache.delete(oldest);
+  }
+  peopleProfileCache.set(cacheKey, {
+    expiresAt: now + PEOPLE_CACHE_TTL_MS,
+    people,
+  });
+
+  return people.slice(0, limit);
 }
 
 async function searchTvmaze(
@@ -340,8 +567,10 @@ function dedupeResults(items: MediaSearchResult[]): MediaSearchResult[] {
               : (existing.trailerUrl ?? item.trailerUrl),
         director: existing.director?.length ? existing.director : item.director,
         cast: existing.cast?.length ? existing.cast : item.cast,
+        writer: existing.writer?.length ? existing.writer : item.writer,
         country: existing.country ?? item.country,
         awards: existing.awards ?? item.awards,
+        awardsSummary: existing.awardsSummary ?? item.awardsSummary,
         externalIds: {
           ...item.externalIds,
           ...existing.externalIds,
@@ -356,34 +585,44 @@ function dedupeResults(items: MediaSearchResult[]): MediaSearchResult[] {
   return out;
 }
 
+function normalizeForMatch(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
+
 function titleRelevanceScore(title: string, normalizedQuery: string): number {
-  const normTitle = title.trim().toLowerCase();
-  if (normTitle === normalizedQuery) return 4;
-  if (normTitle.startsWith(normalizedQuery)) return 3;
-  if (normTitle.includes(normalizedQuery)) return 2;
-  const tokens = normalizedQuery.split(/\s+/).filter(Boolean);
+  const normTitle = normalizeForMatch(title);
+  const normQuery = normalizeForMatch(normalizedQuery);
+  if (!normTitle || !normQuery) return 0;
+  if (normTitle === normQuery) return 4;
+  if (normTitle.startsWith(normQuery)) return 3;
+  if (normTitle.includes(normQuery)) return 2;
+  const tokens = normQuery.split(/\s+/).filter(Boolean);
   if (tokens.length > 1 && tokens.every((t) => normTitle.includes(t))) {
     return 1;
   }
   return 0;
 }
 
-export async function searchMedia(params: {
+export async function searchMediaWithPeople(params: {
   query: string;
   type: MediaSearchType;
   httpFetch: HttpFetch;
   timeoutMs: number;
-}): Promise<MediaSearchResult[]> {
+}): Promise<{ results: MediaSearchResult[]; people: PersonSuggestion[] }> {
   const query = params.query.trim();
-  if (!query) return [];
+  if (!query) return { results: [], people: [] };
 
   const cinemetaTypes: MediaType[] =
     params.type === 'all' ? ['movie', 'series'] : [params.type];
 
   // Query Cinemeta and IMDb Suggestion in parallel:
   // - Cinemeta provides rich overviews and broad catalog coverage.
-  // - IMDb Suggestion is popularity-ranked and provides verified m.media-amazon.com
-  //   poster URLs (avoiding Cinemeta's synthesized Metahub URLs that often 404).
+  // - IMDb Suggestion is popularity-ranked, extracts people suggestions, and provides
+  //   verified m.media-amazon.com poster URLs.
   const [cinemetaSettled, imdbSettled] = await Promise.all([
     Promise.allSettled(
       cinemetaTypes.map((mt) =>
@@ -407,8 +646,12 @@ export async function searchMedia(params: {
     }
   }
 
-  const imdbResults: MediaSearchResult[] =
-    imdbSettled[0]?.status === 'fulfilled' ? imdbSettled[0].value : [];
+  const imdbPayload =
+    imdbSettled[0]?.status === 'fulfilled'
+      ? imdbSettled[0].value
+      : { results: [], people: [] };
+  const imdbResults = imdbPayload.results;
+  const people = imdbPayload.people;
 
   const imdbByKey = new Map<
     string,
@@ -426,6 +669,7 @@ export async function searchMedia(params: {
   const merged: Array<{
     item: MediaSearchResult;
     imdbRank: number;
+    fromCinemeta: boolean;
     originalIndex: number;
   }> = [];
   const seenImdbKeys = new Set<string>();
@@ -445,12 +689,14 @@ export async function searchMedia(params: {
           year: cm.year ?? imdbMatch.item.year,
         },
         imdbRank: imdbMatch.rank,
+        fromCinemeta: true,
         originalIndex: merged.length,
       });
     } else {
       merged.push({
         item: cm,
         imdbRank: Number.POSITIVE_INFINITY,
+        fromCinemeta: true,
         originalIndex: merged.length,
       });
     }
@@ -464,6 +710,7 @@ export async function searchMedia(params: {
     merged.push({
       item: im,
       imdbRank: rank,
+      fromCinemeta: false,
       originalIndex: merged.length,
     });
   });
@@ -481,6 +728,7 @@ export async function searchMedia(params: {
         merged.push({
           item: tv,
           imdbRank: Number.POSITIVE_INFINITY,
+          fromCinemeta: false,
           originalIndex: merged.length,
         });
       }
@@ -488,7 +736,48 @@ export async function searchMedia(params: {
   }
 
   const normalizedQuery = query.toLowerCase();
+  const foldedQuery = normalizeForMatch(query);
+  const queryTokens = foldedQuery.split(/\s+/).filter(Boolean);
+  const topPerson = people[0];
+  const isStrongPersonMatch = Boolean(
+    topPerson &&
+      queryTokens.length > 0 &&
+      queryTokens.every((token) =>
+        normalizeForMatch(topPerson.name).includes(token),
+      ),
+  );
+  const hasExactImdbTitleMatch = imdbResults.some(
+    (im) => normalizeForMatch(im.title) === foldedQuery,
+  );
+  const isPersonQuery = isStrongPersonMatch && !hasExactImdbTitleMatch;
+
+  const isNameMentionDoc = (entry: (typeof merged)[number]): boolean => {
+    const isDoc = (entry.item.genres ?? []).some(
+      (g) => g.toLowerCase() === 'documentary',
+    );
+    const titleMatchesPerson =
+      queryTokens.length > 0 &&
+      queryTokens.every((t) => normalizeForMatch(entry.item.title).includes(t));
+    return (isDoc && titleMatchesPerson) || (!entry.fromCinemeta && titleMatchesPerson);
+  };
+
   merged.sort((a, b) => {
+    if (isPersonQuery) {
+      const docA = isNameMentionDoc(a) ? 1 : 0;
+      const docB = isNameMentionDoc(b) ? 1 : 0;
+      if (docA !== docB) return docA - docB;
+
+      const cmA = a.fromCinemeta ? 1 : 0;
+      const cmB = b.fromCinemeta ? 1 : 0;
+      if (cmA !== cmB) return cmB - cmA;
+
+      const hasPosterA = a.item.posterUrl ? 1 : 0;
+      const hasPosterB = b.item.posterUrl ? 1 : 0;
+      if (hasPosterA !== hasPosterB) return hasPosterB - hasPosterA;
+
+      return a.originalIndex - b.originalIndex;
+    }
+
     const relA = titleRelevanceScore(a.item.title, normalizedQuery);
     const relB = titleRelevanceScore(b.item.title, normalizedQuery);
     if (relA !== relB) return relB - relA;
@@ -502,7 +791,21 @@ export async function searchMedia(params: {
     return a.originalIndex - b.originalIndex;
   });
 
-  return dedupeResults(merged.map((m) => m.item)).slice(0, 20);
+  const resultCap = isPersonQuery || params.type === 'all' ? 40 : 25;
+  return {
+    results: dedupeResults(merged.map((m) => m.item)).slice(0, resultCap),
+    people,
+  };
+}
+
+export async function searchMedia(params: {
+  query: string;
+  type: MediaSearchType;
+  httpFetch: HttpFetch;
+  timeoutMs: number;
+}): Promise<MediaSearchResult[]> {
+  const { results } = await searchMediaWithPeople(params);
+  return results;
 }
 
 export async function resolveExternalIdsByTitle(params: {

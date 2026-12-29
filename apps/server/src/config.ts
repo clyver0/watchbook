@@ -9,6 +9,11 @@ export interface ServerConfig {
   corsOrigins: string[];
   defaultCountry: string;
   tmdbApiKey?: string;
+  geminiApiKey?: string;
+  geminiModel?: string;
+  openaiApiKey?: string;
+  openaiModel?: string;
+  aiTimeoutMs: number;
   webDistDir: string;
   serveStatic: boolean;
   providerTimeoutMs: number;
@@ -31,6 +36,7 @@ export function loadConfig(
   overrides: Partial<ServerConfig> = {},
 ): ServerConfig {
   const envPort = Number(process.env.PORT);
+  const envAiTimeout = Number(process.env.AI_TIMEOUT_MS);
   const envCountry = process.env.DEFAULT_COUNTRY?.trim().toUpperCase();
 
   return {
@@ -55,6 +61,23 @@ export function loadConfig(
       (envCountry && /^[A-Z]{2}$/.test(envCountry) ? envCountry : 'BR'),
     tmdbApiKey:
       overrides.tmdbApiKey ?? (process.env.TMDB_API_KEY?.trim() || undefined),
+    geminiApiKey:
+      overrides.geminiApiKey ??
+      (process.env.GEMINI_API_KEY?.trim() || undefined),
+    geminiModel:
+      overrides.geminiModel ??
+      (process.env.GEMINI_MODEL?.trim() || undefined),
+    openaiApiKey:
+      overrides.openaiApiKey ??
+      (process.env.OPENAI_API_KEY?.trim() || undefined),
+    openaiModel:
+      overrides.openaiModel ??
+      (process.env.OPENAI_MODEL?.trim() || undefined),
+    aiTimeoutMs:
+      overrides.aiTimeoutMs ??
+      (Number.isFinite(envAiTimeout) && envAiTimeout > 0
+        ? Math.round(envAiTimeout)
+        : 3500),
     webDistDir:
       overrides.webDistDir ??
       (process.env.WEB_DIST_DIR?.trim() || defaultWebDistDir),
