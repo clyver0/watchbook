@@ -69,5 +69,6 @@ Veja `.env.example` para referência completa:
 
 ## Documentação e Guias
 
+- **Guia rápido de deploy para produção (Cloudflare Workers + D1 + GitHub Actions):** [`docs/DEPLOY_PROD.md`](docs/DEPLOY_PROD.md)
 - **Pesquisa prévia, validação empírica e reaproveitamento OSS (R4):** [`docs/RESEARCH_AND_REUSE.md`](docs/RESEARCH_AND_REUSE.md)
 - **Uso pessoal/LAN, deploy Web/Docker/Render e publicação na Play Store (`.aab`):** [`docs/PUBLISHING.md`](docs/PUBLISHING.md)
