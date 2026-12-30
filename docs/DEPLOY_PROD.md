@@ -4,7 +4,31 @@ URL de produção atual: `https://watchbook.clyver-watchbook.workers.dev`
 
 ---
 
-## 1. Deploy Automático (Recomendado — apenas `git push`)
+## 1. Fluxo de Deploy + Changelog Automático (1 comando)
+
+O comando `npm run deploy` já gera a nova versão e atualiza o changelog automaticamente antes de buildar e publicar em produção:
+
+```bash
+git add .
+git commit -m "feat: sua alteracao"
+npm run deploy
+```
+
+O que `npm run deploy` faz automaticamente nessa ordem:
+1. `node scripts/release.mjs --auto-commit-if-clean`:
+   - Detecta qualquer commit novo desde o último release (mesmo mudanças pequenas).
+   - Incrementa a versão (`minor` se houver `feat:`, `patch` para fixes/melhorias) e adiciona os itens em **Português (BR)** e **Inglês** em `apps/web/src/data/changelog.json` (usando `GEMINI_API_KEY` ou `OPENAI_API_KEY` do `.env` se disponível para redigir/traduzir em linguagem amigável).
+   - Sincroniza `package.json` e `apps/web/package.json` e cria o commit `chore(release): vX.Y.Z` + tag `vX.Y.Z` automaticamente quando o working tree está limpo.
+   - Se o changelog já estiver atualizado (sem commits novos), apenas segue para o deploy sem duplicar versão.
+2. `npm run build:shared && npm run build:web` (gera o bundle já com a nova versão e o novo changelog).
+3. `npx wrangler d1 migrations apply watchbook-db --remote -y`
+4. `npx wrangler deploy`
+
+> Se quiser apenas gerar/revisar o changelog sem fazer deploy, você ainda pode usar `npm run release`, `npm run release:patch`, `npm run release:minor` ou `npm run release:major`.
+
+---
+
+## 2. Deploy Automático via GitHub (`git push`)
 
 O repositório já possui o workflow `.github/workflows/deploy.yml`, que sobe tudo automaticamente sempre que você faz push na branch `main` (ou clica em **Run workflow** na aba **Actions** do GitHub).
 

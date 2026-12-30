@@ -1,6 +1,6 @@
 # Watchbook
 
-Diário e agenda compartilhada de filmes e séries para casais — com fila ordenada persistente, progresso de episódios/minutos, sincronização em tempo real entre dispositivos e consulta diária de novos episódios e plataformas de streaming usando fontes públicas gratuitas (sem serviço pago obrigatório).
+Diário, fila e agenda de filmes e séries com suporte a **listas pessoais e compartilhadas** (pessoal, casal, amigos ou temáticas) — com fila ordenada persistente, progresso de episódios/minutos, sincronização em tempo real entre dispositivos e consulta diária de novos episódios e plataformas de streaming usando fontes públicas gratuitas (sem serviço pago obrigatório).
 
 Estruturado como monorepo TypeScript (`npm workspaces`) unificando **Web (PWA)** e **Android (Capacitor 8 / Play Store `.aab`)**.
 
