@@ -325,4 +325,79 @@ describe('MediaPoster fallback and live SearchAddModal', () => {
     expect(screen.queryByText('Added')).toBeNull();
     expect(screen.getByRole('button', { name: /^Add$/i })).toBeTruthy();
   });
+
+  it('allows selecting a watch day and queue placement both before and after adding a title', async () => {
+    globalThis.fetch = vi.fn(async () =>
+      Response.json({
+        results: [
+          {
+            mediaType: 'movie',
+            title: "The Hitchhiker's Guide to the Galaxy",
+            year: 2005,
+            overview: 'Earth is demolished to make way for a hyperspace bypass.',
+            externalIds: { imdbId: 'tt0371724' },
+            source: 'cinemeta',
+          },
+        ],
+      }),
+    ) as typeof fetch;
+
+    const onAdd = vi
+      .fn()
+      .mockResolvedValue({ item: { id: 'item-h2g2' }, queueVersion: 2 });
+    const onUpdateItem = vi.fn().mockResolvedValue({});
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <SearchAddModal
+          isOpen={true}
+          teamId="team-1"
+          country="BR"
+          onClose={vi.fn()}
+          onAdd={onAdd}
+          onUpdateItem={onUpdateItem}
+        />
+      </QueryClientProvider>,
+    );
+
+    fireEvent.change(screen.getByRole('searchbox'), {
+      target: { value: 'Hitchhiker' },
+    });
+
+    await screen.findByText("The Hitchhiker's Guide to the Galaxy");
+
+    // Pre-add: open quick schedule bar, choose Today + Top of queue, then Add
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: /Schedule or set options before adding/i,
+      }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: /^Today$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^Top of queue$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^Add$/i }));
+
+    await waitFor(() => {
+      expect(onAdd).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: "The Hitchhiker's Guide to the Galaxy",
+          placeAtTop: true,
+          scheduledDate: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+        }),
+      );
+    });
+
+    // Post-add: quick schedule bar remains open and tapping Tomorrow updates immediately
+    fireEvent.click(screen.getByRole('button', { name: /^Tomorrow$/i }));
+    await waitFor(() => {
+      expect(onUpdateItem).toHaveBeenCalledWith(
+        'item-h2g2',
+        expect.objectContaining({
+          scheduledDate: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+        }),
+      );
+    });
+  });
 });

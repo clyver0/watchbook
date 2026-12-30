@@ -6,12 +6,15 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from '@testing-library/react';
 import { Capacitor } from '@capacitor/core';
 import {
   compactActivePositions,
   getLocalIsoDate,
   reorderActiveItems,
+  type SchedulePrefs,
+  type TeamKind,
   type TeamSummary,
   type User,
   type WatchItem,
@@ -19,8 +22,10 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../../apps/web/src/App';
 import { AuthProvider } from '../../apps/web/src/context/AuthContext';
+import { LATEST_CHANGELOG_VERSION } from '../../apps/web/src/lib/changelog';
 import { registerPwaServiceWorker } from '../../apps/web/src/lib/pwa';
 import {
+  STORAGE_KEYS,
   normalizeApiBaseUrl,
   resolveApiBaseUrl,
   setStoredApiBaseUrlOverride,
@@ -60,22 +65,28 @@ interface MockBackendState {
 function hydrateForCountry(
   state: MockBackendState,
   country: string,
+  teamId?: string,
 ): WatchItem[] {
   const upper = country.toUpperCase();
+  const baseItems = teamId
+    ? state.items.filter((i) => i.teamId === teamId)
+    : state.items;
   if (state.itemsByCountry?.[upper]) {
     // Merge status/position/version/progress from state.items with country-specific mediaInfo
     const mediaById = new Map(
       state.itemsByCountry[upper]!.map((i) => [i.id, i.mediaInfo]),
     );
-    return state.items.map((item) => ({
+    return baseItems.map((item) => ({
       ...item,
       mediaInfo: mediaById.get(item.id) ?? item.mediaInfo,
     }));
   }
-  return state.items;
+  return baseItems;
 }
 
 function createMockApiFetch(state: MockBackendState): typeof fetch {
+  let teamSeq = state.teams.length;
+
   return async (input, init) => {
     const rawUrl =
       typeof input === 'string'
@@ -92,16 +103,47 @@ function createMockApiFetch(state: MockBackendState): typeof fetch {
         : {};
 
     if (method === 'POST' && path === '/api/auth/register') {
+      const personalTeamId = 'team-personal';
       state.user = {
         id: 'user-1',
         email: String(body.email),
         displayName: String(body.displayName),
+        lastActiveTeamId: personalTeamId,
         createdAt: '2026-12-28T10:00:00.000Z',
       };
+      const personalTeam: TeamSummary = {
+        id: personalTeamId,
+        name: String(body.personalListName ?? 'My List'),
+        kind: 'personal',
+        preferredCountry: String(body.preferredCountry ?? 'BR'),
+        queueVersion: state.queueVersion,
+        members: [
+          {
+            userId: state.user.id,
+            displayName: state.user.displayName,
+            email: state.user.email,
+            role: 'owner',
+            joinedAt: '2026-12-28T10:00:00.000Z',
+          },
+        ],
+      };
+      state.teams = [personalTeam];
+      teamSeq = 1;
       return Response.json(
         { token: 'tok-1', user: state.user, teams: state.teams },
         { status: 201 },
       );
+    }
+
+    if (method === 'POST' && path === '/api/auth/login') {
+      if (!state.user) {
+        return Response.json({ error: 'Invalid credentials' }, { status: 401 });
+      }
+      return Response.json({
+        token: 'tok-1',
+        user: state.user,
+        teams: state.teams,
+      });
     }
 
     if (method === 'GET' && path === '/api/auth/me') {
@@ -111,8 +153,20 @@ function createMockApiFetch(state: MockBackendState): typeof fetch {
       return Response.json({ user: state.user, teams: state.teams });
     }
 
+    if (method === 'GET' && path === '/api/teams') {
+      return Response.json({ teams: state.teams });
+    }
+
     if (method === 'GET' && path === '/api/teams/current') {
-      const team = state.teams[0];
+      const explicitId = urlObj.searchParams.get('teamId');
+      const team =
+        (explicitId
+          ? state.teams.find((t) => t.id === explicitId)
+          : undefined) ??
+        (state.user?.lastActiveTeamId
+          ? state.teams.find((t) => t.id === state.user?.lastActiveTeamId)
+          : undefined) ??
+        state.teams[0];
       if (!team) {
         return Response.json({ code: 'NO_TEAM' }, { status: 404 });
       }
@@ -120,9 +174,11 @@ function createMockApiFetch(state: MockBackendState): typeof fetch {
     }
 
     if (method === 'POST' && path === '/api/teams') {
+      teamSeq += 1;
       const team: TeamSummary = {
-        id: 'team-1',
+        id: `team-${teamSeq}`,
         name: String(body.name),
+        kind: (body.kind as TeamKind | undefined) ?? 'custom',
         preferredCountry: String(body.preferredCountry ?? 'BR'),
         queueVersion: state.queueVersion,
         members: [
@@ -135,7 +191,10 @@ function createMockApiFetch(state: MockBackendState): typeof fetch {
           },
         ],
       };
-      state.teams = [team];
+      state.teams = [...state.teams, team];
+      if (state.user) {
+        state.user = { ...state.user, lastActiveTeamId: team.id };
+      }
       return Response.json({ team }, { status: 201 });
     }
 
@@ -150,6 +209,75 @@ function createMockApiFetch(state: MockBackendState): typeof fetch {
         },
         { status: 201 },
       );
+    }
+
+    if (method === 'PATCH' && path === '/api/teams/active') {
+      const targetTeamId = String(body.teamId ?? '');
+      const team = state.teams.find((t) => t.id === targetTeamId);
+      if (!team) {
+        return Response.json({ error: 'Forbidden' }, { status: 403 });
+      }
+      if (state.user) {
+        state.user = { ...state.user, lastActiveTeamId: team.id };
+      }
+      return Response.json({ activeTeamId: team.id, team });
+    }
+
+    if (method === 'PATCH' && path === '/api/teams/schedule') {
+      const targetTeamId = String(body.teamId ?? state.teams[0]?.id ?? 'team-1');
+      const nextPrefs = body.schedulePrefs as SchedulePrefs;
+      state.teams = state.teams.map((t) =>
+        t.id === targetTeamId ? { ...t, schedulePrefs: nextPrefs } : t,
+      );
+      const updated = state.teams.find((t) => t.id === targetTeamId);
+      return Response.json({ team: updated });
+    }
+
+    if (method === 'PATCH' && path.startsWith('/api/teams/')) {
+      const targetTeamId = decodeURIComponent(path.slice('/api/teams/'.length));
+      const existing = state.teams.find((t) => t.id === targetTeamId);
+      if (!existing) {
+        return Response.json({ error: 'Not found' }, { status: 404 });
+      }
+      const updated: TeamSummary = {
+        ...existing,
+        ...(typeof body.name === 'string' ? { name: body.name } : {}),
+        ...(typeof body.kind === 'string'
+          ? { kind: body.kind as TeamKind }
+          : {}),
+        ...(typeof body.preferredCountry === 'string'
+          ? { preferredCountry: body.preferredCountry }
+          : {}),
+      };
+      state.teams = state.teams.map((t) =>
+        t.id === targetTeamId ? updated : t,
+      );
+      return Response.json({ team: updated });
+    }
+
+    if (method === 'DELETE' && path.startsWith('/api/teams/')) {
+      const targetTeamId = decodeURIComponent(path.slice('/api/teams/'.length));
+      if (state.teams.length <= 1) {
+        return Response.json(
+          { error: 'Cannot remove your only list', code: 'CANNOT_DELETE_LAST_LIST' },
+          { status: 400 },
+        );
+      }
+      state.teams = state.teams.filter((t) => t.id !== targetTeamId);
+      const nextActiveId =
+        state.user?.lastActiveTeamId &&
+        state.teams.some((t) => t.id === state.user?.lastActiveTeamId)
+          ? state.user.lastActiveTeamId
+          : (state.teams.find((t) => t.kind === 'personal')?.id ??
+            state.teams[0]?.id ??
+            null);
+      if (state.user) {
+        state.user = { ...state.user, lastActiveTeamId: nextActiveId };
+      }
+      return Response.json({
+        deletedTeamId: targetTeamId,
+        activeTeamId: nextActiveId,
+      });
     }
 
     if (method === 'POST' && path === '/api/sync/ticket') {
@@ -177,7 +305,7 @@ function createMockApiFetch(state: MockBackendState): typeof fetch {
         country,
         queueVersion: state.queueVersion,
         unchanged: false,
-        items: hydrateForCountry(state, country),
+        items: hydrateForCountry(state, country, teamId),
       });
     }
 
@@ -332,6 +460,10 @@ describe('Web & Mobile Frontend Acceptance Flows', () => {
 
   beforeEach(() => {
     window.localStorage.clear();
+    window.localStorage.setItem(
+      STORAGE_KEYS.LAST_SEEN_CHANGELOG_VERSION,
+      LATEST_CHANGELOG_VERSION,
+    );
     (globalThis as { EventSource?: unknown }).EventSource = MockEventSource;
   });
 
@@ -377,7 +509,7 @@ describe('Web & Mobile Frontend Acceptance Flows', () => {
     });
   });
 
-  it('completes auth registration, couple space onboarding, and invite code generation', async () => {
+  it('registers directly into personal list, creates Couple and Friends lists, switches in 1 click, generates invite, and remembers last active list on reload', async () => {
     const state: MockBackendState = {
       user: null,
       teams: [],
@@ -390,7 +522,7 @@ describe('Web & Mobile Frontend Acceptance Flows', () => {
     };
     globalThis.fetch = createMockApiFetch(state);
 
-    renderWatchbookApp();
+    const view = renderWatchbookApp();
 
     await screen.findByText('Sign In to Watchbook');
 
@@ -410,24 +542,94 @@ describe('Web & Mobile Frontend Acceptance Flows', () => {
     expect(submitRegisterBtn).toBeTruthy();
     fireEvent.click(submitRegisterBtn!);
 
-    await screen.findByText('Set Up Your Shared Watchbook');
-    expect(screen.getByText('Join with Invite Code')).toBeTruthy();
-
-    fireEvent.change(screen.getByLabelText('Space Name'), {
-      target: { value: 'Leo & Ana Cinema' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Create Space' }));
-
-    await screen.findByText('Leo & Ana Cinema');
+    // Goes straight into personal list without any couple-space onboarding wall
+    await screen.findByRole('heading', { name: 'My List' });
+    expect(screen.queryByText('Set Up Your Shared Watchbook')).toBeNull();
+    expect(screen.queryByText('Set Up Your First Watchlist')).toBeNull();
     expect(screen.getByText('Your Queue is Empty')).toBeTruthy();
+    expect(state.teams[0]?.kind).toBe('personal');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Partner and Space' }));
-    await screen.findByText('Invite Your Partner');
+    // Open header ListSwitcher -> create a Couple list ("Leo & Lívia")
+    fireEvent.click(screen.getByRole('button', { name: 'Switch active list' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'New List' }));
+
+    const listsDialog1 = await screen.findByRole('dialog', {
+      name: 'Lists & Sharing',
+    });
+    // Couple is selected by default on Create tab, click explicitly to be certain
     fireEvent.click(
-      screen.getByRole('button', { name: 'Generate Invite Code' }),
+      within(listsDialog1).getByRole('button', { name: /Couple/i }),
+    );
+    fireEvent.change(within(listsDialog1).getByLabelText('List Name'), {
+      target: { value: 'Leo & Lívia' },
+    });
+    fireEvent.click(
+      within(listsDialog1).getByRole('button', { name: 'Create List' }),
     );
 
-    await screen.findByText('COUPLE77');
+    await screen.findByRole('heading', { name: 'Leo & Lívia' });
+    expect(
+      state.teams.find((t) => t.name === 'Leo & Lívia')?.kind,
+    ).toBe('couple');
+
+    // Create a Friends list ("Movie Night") via ListSwitcher
+    fireEvent.click(screen.getByRole('button', { name: 'Switch active list' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'New List' }));
+
+    const listsDialog2 = await screen.findByRole('dialog', {
+      name: 'Lists & Sharing',
+    });
+    fireEvent.click(
+      within(listsDialog2).getByRole('button', { name: /Friends/i }),
+    );
+    fireEvent.change(within(listsDialog2).getByLabelText('List Name'), {
+      target: { value: 'Movie Night' },
+    });
+    fireEvent.click(
+      within(listsDialog2).getByRole('button', { name: 'Create List' }),
+    );
+
+    await screen.findByRole('heading', { name: 'Movie Night' });
+    expect(
+      state.teams.find((t) => t.name === 'Movie Night')?.kind,
+    ).toBe('friends');
+
+    // Switch back to Couple list ("Leo & Lívia") in 1 click via ListSwitcher
+    fireEvent.click(screen.getByRole('button', { name: 'Switch active list' }));
+    const switchMenu = await screen.findByRole('menu', { name: 'Your Lists' });
+    fireEvent.click(
+      within(switchMenu).getByRole('menuitemradio', { name: /Leo & Lívia/i }),
+    );
+    await screen.findByRole('heading', { name: 'Leo & Lívia' });
+
+    // Open Lists & Sharing to generate an invite code for the Couple list
+    fireEvent.click(screen.getByRole('button', { name: 'Lists & Sharing' }));
+    const listsDialogManage = await screen.findByRole('dialog', {
+      name: 'Lists & Sharing',
+    });
+    await within(listsDialogManage).findByText('Invite Your Partner');
+    fireEvent.click(
+      within(listsDialogManage).getByRole('button', {
+        name: 'Generate Invite Code',
+      }),
+    );
+    await within(listsDialogManage).findByText('COUPLE77');
+    fireEvent.click(
+      within(listsDialogManage).getByRole('button', { name: 'Close' }),
+    );
+
+    // Switch to Friends list ("Movie Night") and simulate reload -> resumes last active list ("Movie Night")
+    fireEvent.click(screen.getByRole('button', { name: 'Switch active list' }));
+    const switchMenu2 = await screen.findByRole('menu', { name: 'Your Lists' });
+    fireEvent.click(
+      within(switchMenu2).getByRole('menuitemradio', { name: /Movie Night/i }),
+    );
+    await screen.findByRole('heading', { name: 'Movie Night' });
+
+    view.unmount();
+    renderWatchbookApp();
+
+    await screen.findByRole('heading', { name: 'Movie Night' });
   });
 
   it('renders UpNext episode status & watch providers, updates progress, handles 409 conflict, reorders queue, and advances to Diary', async () => {
@@ -542,15 +744,21 @@ describe('Web & Mobile Frontend Acceptance Flows', () => {
 
     renderWatchbookApp();
 
-    // Unified Agenda view shows Up Next hero AND Watch Calendar together,
-    // and Primary Navigation has Schedule -> Library (Queue unified into Schedule).
-    await screen.findByRole('region', { name: 'Watch Calendar' });
-    const navButtons = Array.from(
-      screen.getByRole('navigation', { name: 'Primary Navigation' }).querySelectorAll('button'),
+    // Queue-first default: team without schedulePrefs starts in Queue mode with persistent "Add routine" button (no forced weekend schedule)
+    await screen.findByRole('region', { name: 'Ordered Watch Queue' });
+    expect(screen.queryByRole('region', { name: 'Watch Calendar' })).toBeNull();
+    expect(
+      screen.getAllByRole('button', { name: /Add routine/i }).length,
+    ).toBeGreaterThan(0);
+
+    const navButtonsBefore = Array.from(
+      screen
+        .getByRole('navigation', { name: 'Primary Navigation' })
+        .querySelectorAll('button'),
     ).map((btn) => btn.textContent?.trim() ?? '');
-    expect(navButtons).toHaveLength(2);
-    expect(navButtons[0]).toMatch(/^Schedule \(/);
-    expect(navButtons[1]).toBe('Library');
+    expect(navButtonsBefore).toHaveLength(2);
+    expect(navButtonsBefore[0]).toMatch(/^Queue \(/);
+    expect(navButtonsBefore[1]).toBe('Library');
 
     const hero = await screen.findByRole('region', { name: 'Up Next' });
     await waitFor(() => {
@@ -559,18 +767,71 @@ describe('Web & Mobile Frontend Acceptance Flows', () => {
       expect(hero.textContent).toContain('Apple TV+');
     });
 
+    // Adding a routine transitions to Schedule + desktop Queue sidebar (with synced order) + Queue <-> Schedule switcher
+    fireEvent.click(screen.getAllByRole('button', { name: /Add routine/i })[0]!);
+    const routineDialog = await screen.findByRole('dialog', {
+      name: 'Watch Routine',
+    });
+    fireEvent.click(
+      within(routineDialog).getByRole('button', { name: /Sat & Sun · 3.5h/i }),
+    );
+    fireEvent.click(
+      within(routineDialog).getByRole('button', { name: /Save Routine/i }),
+    );
+
+    await screen.findByRole('region', { name: 'Watch Calendar' });
+    const navButtonsAfter = Array.from(
+      screen
+        .getByRole('navigation', { name: 'Primary Navigation' })
+        .querySelectorAll('button'),
+    ).map((btn) => btn.textContent?.trim() ?? '');
+    expect(navButtonsAfter).toHaveLength(2);
+    expect(navButtonsAfter[0]).toMatch(/^Schedule \(/);
+    expect(navButtonsAfter[1]).toBe('Library');
+
+    // Desktop right-hand Queue sidebar is mounted with synced order (#1 Severance, #2 Inception)
+    const queueSidebar = screen.getByRole('complementary', {
+      name: 'Watch Queue',
+    });
+    expect(queueSidebar.textContent).toContain('Severance');
+    expect(queueSidebar.textContent).toContain('Inception');
+
+    // View switcher allows toggling to Queue view and back to Schedule with synchronized order
+    const switcher = screen.getByRole('group', { name: 'View mode' });
+    fireEvent.click(
+      within(switcher).getByRole('button', { name: /^Queue \(2\)$/i }),
+    );
+    const fullQueue = await screen.findByRole('region', {
+      name: 'Ordered Watch Queue',
+    });
+    expect(fullQueue.textContent).toContain('Severance');
+    expect(fullQueue.textContent).toContain('Inception');
+
+    fireEvent.click(
+      within(switcher).getByRole('button', { name: /^Schedule$/i }),
+    );
+    await screen.findByRole('region', { name: 'Watch Calendar' });
+
     // Clicking a title in the schedule opens the full detail modal
     fireEvent.click(screen.getAllByRole('button', { name: 'Inception' })[0]!);
     const detailModal = await screen.findByRole('dialog', {
       name: 'Inception details',
     });
     expect(detailModal.textContent).toContain('Max');
-    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    fireEvent.click(within(detailModal).getByRole('button', { name: 'Close' }));
 
-    // Bump series episode progress (+1 Ep -> S01E02)
+    // Bump series episode progress (+1 Ep -> opens confirmation modal -> confirms S01E02)
     fireEvent.click(screen.getByRole('button', { name: '+1 Ep' }));
+    const epConfirmDialog = await screen.findByRole('dialog');
+    fireEvent.click(
+      within(epConfirmDialog).getByRole('button', {
+        name: /Yes, watched S01E02/i,
+      }),
+    );
     await waitFor(() => {
-      expect(hero.textContent).toContain('S01E02');
+      expect(
+        screen.getByRole('region', { name: 'Up Next' }).textContent,
+      ).toContain('S01E02');
     });
 
     // 409 VERSION_CONFLICT recovery notice on stale reorder
@@ -578,23 +839,32 @@ describe('Web & Mobile Frontend Acceptance Flows', () => {
     fireEvent.click(
       screen.getAllByRole('button', { name: 'Move Inception to top' })[0]!,
     );
-    await screen.findByText("Updated with partner's latest change");
+    await screen.findByText('List updated with latest changes');
 
-    // Reorder succeeds on retry -> Inception becomes Up Next #1
+    // Reorder succeeds on retry -> Inception becomes Up Next #1 (synced across hero, calendar & sidebar)
     fireEvent.click(
       screen.getAllByRole('button', { name: 'Move Inception to top' })[0]!,
     );
     await waitFor(() => {
-      expect(hero.textContent).toContain('Inception');
-      expect(hero.textContent).toContain('Max');
+      const currentHero = screen.getByRole('region', { name: 'Up Next' });
+      expect(currentHero.textContent).toContain('Inception');
+      expect(currentHero.textContent).toContain('Max');
     });
 
-    // Complete & Advance -> Inception moves to Diary, Severance returns to Up Next #1
+    // Complete & Advance -> requires confirmation -> Inception moves to Diary, Severance returns to Up Next #1
     fireEvent.click(
       screen.getByRole('button', { name: /Complete & Advance/i }),
     );
+    const movieConfirmDialog = await screen.findByRole('dialog');
+    fireEvent.click(
+      within(movieConfirmDialog).getByRole('button', {
+        name: /Yes, I watched it/i,
+      }),
+    );
     await waitFor(() => {
-      expect(hero.textContent).toContain('Severance');
+      expect(
+        screen.getByRole('region', { name: 'Up Next' }).textContent,
+      ).toContain('Severance');
     });
 
     // Diary is not in the main nav; it is accessible from Settings
@@ -708,7 +978,7 @@ describe('Web & Mobile Frontend Acceptance Flows', () => {
         screen.queryByRole('dialog', { name: 'Edit Severance' }),
       ).toBeNull();
     });
-    await screen.findByText("Updated with partner's latest change");
+    await screen.findByText('List updated with latest changes');
     await waitFor(() => {
       expect(hero.textContent).toContain('Partner saved newer note');
     });
@@ -890,8 +1160,12 @@ describe('Web & Mobile Frontend Acceptance Flows', () => {
       ).toContain('Hulu');
     });
 
-    // Subsequent mutations (+1 Ep, Edit, Reorder) pass ?country=US and preserve US providers
+    // Subsequent mutations (+1 Ep with confirmation, Edit, Reorder) pass ?country=US and preserve US providers
     fireEvent.click(screen.getByRole('button', { name: '+1 Ep' }));
+    const confirmUsEp = await screen.findByRole('dialog');
+    fireEvent.click(
+      within(confirmUsEp).getByRole('button', { name: /Yes, watched S01E02/i }),
+    );
     await waitFor(() => {
       const currentHero = screen.getByRole('region', { name: 'Up Next' });
       expect(currentHero.textContent).toContain('S01E02');

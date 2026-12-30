@@ -328,7 +328,8 @@ describe('R1 Acceptance — Ordered Watch Queue, Progress & Diary', () => {
       email: 'leo@example.com',
       password: 'strong-password',
     });
-    expect(relogin.teams[0]?.id).toBe(team.id);
+    expect(relogin.user.lastActiveTeamId).toBe(team.id);
+    expect(relogin.teams.some((t) => t.id === team.id)).toBe(true);
 
     const persisted = await getWatchlist(session2.app, relogin.token, team.id);
     expect(persisted.items.map((i) => [i.title, i.status, i.position])).toEqual([

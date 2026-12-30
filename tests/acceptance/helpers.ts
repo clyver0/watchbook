@@ -15,6 +15,7 @@ import {
   type CreateInviteResponse,
   type RefreshDailyRequest,
   type RefreshDailyResponse,
+  type TeamKind,
   type TeamSummary,
   type UpdateWatchItemRequest,
   type WatchlistResponse,
@@ -218,7 +219,13 @@ export async function requestJson<T = unknown>(
 
 export async function registerUser(
   app: AppInstance,
-  input: { email: string; password: string; displayName: string },
+  input: {
+    email: string;
+    password: string;
+    displayName: string;
+    personalListName?: string;
+    preferredCountry?: string;
+  },
 ): Promise<AuthResponse> {
   const { status, data } = await requestJson(app, 'POST', '/api/auth/register', {
     body: input,
@@ -241,7 +248,7 @@ export async function loginUser(
 export async function createTeam(
   app: AppInstance,
   token: string,
-  input: { name: string; preferredCountry?: string },
+  input: { name: string; kind?: TeamKind; preferredCountry?: string },
 ): Promise<TeamSummary> {
   const { status, data } = await requestJson(app, 'POST', '/api/teams', {
     token,
