@@ -27,7 +27,11 @@ import {
 import { useI18n } from '../context/I18nContext';
 import { ApiError, api } from '../lib/api';
 import { MediaPoster } from './MediaPoster';
-import { QuickScheduleBar, type QuickAddOptions } from './QuickScheduleBar';
+import {
+  QuickScheduleBar,
+  buildQuickAddFields,
+  type QuickAddOptions,
+} from './QuickScheduleBar';
 import { TitleDetailModal } from './TitleDetailModal';
 
 interface SearchAddModalProps {
@@ -288,20 +292,7 @@ export function SearchAddModal({
         externalIds: r.externalIds,
         country,
         clientToday: getLocalIsoDate(),
-        ...(opts?.scheduledDate ? { scheduledDate: opts.scheduledDate } : {}),
-        ...(opts?.placeAtTop ? { placeAtTop: true } : {}),
-        ...(opts?.status === 'watching' ? { status: 'watching' } : {}),
-        ...(opts?.notes?.trim() ? { notes: opts.notes.trim() } : {}),
-        ...(r.mediaType === 'series' &&
-        opts &&
-        ((opts.currentSeason ?? 1) > 1 || (opts.currentEpisode ?? 0) > 0)
-          ? {
-              seriesProgress: {
-                currentSeason: Math.max(1, opts.currentSeason ?? 1),
-                currentEpisode: Math.max(0, opts.currentEpisode ?? 0),
-              },
-            }
-          : {}),
+        ...buildQuickAddFields(r.mediaType, opts),
       };
       const res = (await onAdd(payload)) as
         | { item?: { id?: string } }
@@ -1006,6 +997,17 @@ export function SearchAddModal({
             ? getTrackedEntry(detailTarget.item, detailTarget.key).status
             : 'none'
         }
+        existingItem={
+          detailTarget
+            ? (() => {
+                const trackedId = getTrackedEntry(
+                  detailTarget.item,
+                  detailTarget.key,
+                ).id;
+                return trackedId ? existingItemById.get(trackedId) : undefined;
+              })()
+            : undefined
+        }
         schedulePrefs={schedulePrefs}
         isAdding={Boolean(detailTarget && addingKey === detailTarget.key)}
         isRemoving={Boolean(detailTarget && removingKey === detailTarget.key)}
@@ -1022,6 +1024,8 @@ export function SearchAddModal({
               }
             : undefined
         }
+        onUpdateItem={onUpdateItem}
+        onMoveToTop={onMoveToTop}
       />
     </div>
   );

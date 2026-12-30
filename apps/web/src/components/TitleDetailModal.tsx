@@ -20,10 +20,13 @@ import {
   X,
 } from 'lucide-react';
 import type {
+  IsoDateString,
   MediaImage,
   MediaPersonRole,
   MediaSearchResult,
   SchedulePrefs,
+  UpdateWatchItemRequest,
+  WatchItem,
 } from '@watchbook/shared';
 import { useI18n } from '../context/I18nContext';
 import { api } from '../lib/api';
@@ -33,6 +36,7 @@ import { QuickScheduleBar, type QuickAddOptions } from './QuickScheduleBar';
 interface TitleDetailModalProps {
   item: MediaSearchResult | null;
   queueStatus: 'none' | 'queued' | 'completed';
+  existingItem?: WatchItem;
   schedulePrefs?: SchedulePrefs;
   isAdding: boolean;
   isRemoving?: boolean;
@@ -42,18 +46,26 @@ interface TitleDetailModalProps {
     quickOptions?: QuickAddOptions,
   ) => Promise<void>;
   onRemove?: (item: MediaSearchResult) => Promise<void> | void;
+  onUpdateItem?: (
+    itemId: string,
+    patch: UpdateWatchItemRequest,
+  ) => Promise<unknown>;
+  onMoveToTop?: (itemId: string) => Promise<unknown>;
   onSelectPerson?: (name: string, role?: MediaPersonRole) => void;
 }
 
 export function TitleDetailModal({
   item,
   queueStatus,
+  existingItem,
   schedulePrefs,
   isAdding,
   isRemoving = false,
   onClose,
   onAdd,
   onRemove,
+  onUpdateItem,
+  onMoveToTop,
   onSelectPerson,
 }: TitleDetailModalProps) {
   const [showTrailerPlayer, setShowTrailerPlayer] = useState(false);
@@ -62,6 +74,7 @@ export function TitleDetailModal({
     () => new Set(),
   );
   const [backdropFailed, setBackdropFailed] = useState(false);
+  const [isUpdating, setIsUpdating] = useState(false);
   const [quickOptions, setQuickOptions] = useState<QuickAddOptions>({
     scheduledDate: null,
   });
@@ -72,8 +85,19 @@ export function TitleDetailModal({
     setActivePhotoIndex(null);
     setFailedImageUrls(new Set());
     setBackdropFailed(false);
-    setQuickOptions({ scheduledDate: null });
-  }, [item?.externalIds.imdbId, item?.title]);
+    setQuickOptions(
+      existingItem
+        ? {
+            scheduledDate: existingItem.scheduledDate ?? null,
+            placeAtTop: existingItem.position === 0,
+            status: existingItem.status === 'watching' ? 'watching' : 'queued',
+            currentSeason: existingItem.seriesProgress?.currentSeason ?? 1,
+            currentEpisode: existingItem.seriesProgress?.currentEpisode ?? 0,
+            notes: existingItem.notes ?? '',
+          }
+        : { scheduledDate: null },
+    );
+  }, [item?.externalIds.imdbId, item?.title, existingItem?.id]);
 
   const needsDetailFetch = Boolean(
     item?.externalIds.imdbId &&
@@ -564,26 +588,94 @@ export function TitleDetailModal({
           style={{ paddingBottom: 'max(0.875rem, env(safe-area-inset-bottom))' }}
         >
           {queueStatus === 'queued' ? (
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-              <span className="min-h-11 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-br-success-soft text-br-success-text border border-br-success-line text-sm font-semibold">
-                <Check className="w-4 h-4" />
-                {t('detail.alreadyInQueue')}
-              </span>
-              {onRemove && (
-                <button
-                  type="button"
-                  disabled={isRemoving}
-                  onClick={() => void onRemove(enriched)}
-                  className="min-h-11 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-br-danger-soft hover:bg-br-danger-soft-hover active:scale-[0.99] disabled:opacity-60 text-br-danger-text border border-br-danger-line font-semibold text-sm transition-all cursor-pointer"
-                >
-                  {isRemoving ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                  ) : (
-                    <Trash2 className="w-4 h-4" />
-                  )}
-                  {t('detail.removeFromQueue')}
-                </button>
+            <div className="space-y-3">
+              {existingItem && onUpdateItem && (
+                <QuickScheduleBar
+                  value={quickOptions}
+                  onChange={setQuickOptions}
+                  mediaType={enriched.mediaType}
+                  schedulePrefs={schedulePrefs}
+                  compact
+                  isBusy={isAdding || isRemoving || isUpdating}
+                  isAtTop={existingItem.position === 0}
+                  onSelectDateImmediate={async (date: IsoDateString | null) => {
+                    setIsUpdating(true);
+                    try {
+                      await onUpdateItem(existingItem.id, {
+                        scheduledDate: date,
+                        expectedItemVersion: existingItem.version,
+                      });
+                    } finally {
+                      setIsUpdating(false);
+                    }
+                  }}
+                  onMoveToTopImmediate={
+                    onMoveToTop
+                      ? async () => {
+                          setIsUpdating(true);
+                          try {
+                            await onMoveToTop(existingItem.id);
+                          } finally {
+                            setIsUpdating(false);
+                          }
+                        }
+                      : undefined
+                  }
+                  onSaveExtrasImmediate={async (extras) => {
+                    setIsUpdating(true);
+                    try {
+                      await onUpdateItem(existingItem.id, {
+                        status: extras.status,
+                        notes: extras.notes?.trim()
+                          ? extras.notes.trim()
+                          : null,
+                        ...(enriched.mediaType === 'series'
+                          ? {
+                              seriesProgress: {
+                                currentSeason: Math.max(
+                                  1,
+                                  extras.currentSeason ?? 1,
+                                ),
+                                currentEpisode: Math.max(
+                                  0,
+                                  extras.currentEpisode ?? 0,
+                                ),
+                                watchedEpisodes:
+                                  existingItem.seriesProgress?.watchedEpisodes,
+                                totalEpisodes:
+                                  existingItem.seriesProgress?.totalEpisodes,
+                              },
+                            }
+                          : {}),
+                        expectedItemVersion: existingItem.version,
+                      });
+                    } finally {
+                      setIsUpdating(false);
+                    }
+                  }}
+                />
               )}
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                <span className="min-h-11 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-br-success-soft text-br-success-text border border-br-success-line text-sm font-semibold">
+                  <Check className="w-4 h-4" />
+                  {t('detail.alreadyInQueue')}
+                </span>
+                {onRemove && (
+                  <button
+                    type="button"
+                    disabled={isRemoving}
+                    onClick={() => void onRemove(enriched)}
+                    className="min-h-11 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-br-danger-soft hover:bg-br-danger-soft-hover active:scale-[0.99] disabled:opacity-60 text-br-danger-text border border-br-danger-line font-semibold text-sm transition-all cursor-pointer"
+                  >
+                    {isRemoving ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <Trash2 className="w-4 h-4" />
+                    )}
+                    {t('detail.removeFromQueue')}
+                  </button>
+                )}
+              </div>
             </div>
           ) : queueStatus === 'completed' ? (
             <span className="w-full sm:w-auto min-h-11 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-br-cyan-soft text-br-cyan-text border border-br-cyan-line text-sm font-semibold">

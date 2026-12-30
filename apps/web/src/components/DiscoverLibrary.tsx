@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
   Award,
+  Calendar,
   Check,
   ChevronDown,
   ChevronUp,
@@ -34,26 +35,41 @@ import {
   parseDeterministicFilters,
   type AddWatchItemRequest,
   type AiParsedFilters,
+  type IsoDateString,
   type MediaAwardFilter,
   type MediaDiscoverSort,
   type MediaPersonRole,
   type MediaSearchResult,
   type MediaSearchType,
+  type MediaType,
   type PersonSuggestion,
+  type SchedulePrefs,
+  type UpdateWatchItemRequest,
   type WatchItem,
 } from '@watchbook/shared';
 import { useI18n } from '../context/I18nContext';
 import { ApiError, api } from '../lib/api';
 import type { TranslationKey } from '../lib/i18n';
 import { MediaPoster } from './MediaPoster';
+import {
+  QuickScheduleBar,
+  buildQuickAddFields,
+  type QuickAddOptions,
+} from './QuickScheduleBar';
 import { TitleDetailModal } from './TitleDetailModal';
 
 interface DiscoverLibraryProps {
   teamId: string;
   country: string;
   existingItems: WatchItem[];
+  schedulePrefs?: SchedulePrefs;
   onAdd: (payload: AddWatchItemRequest) => Promise<unknown>;
   onRemove?: (itemId: string) => Promise<unknown> | void;
+  onUpdateItem?: (
+    itemId: string,
+    patch: UpdateWatchItemRequest,
+  ) => Promise<unknown>;
+  onMoveToTop?: (itemId: string) => Promise<unknown>;
 }
 
 type FilterDrawerTab = 'genres' | 'people' | 'awards' | 'more';
@@ -185,8 +201,11 @@ export function DiscoverLibrary({
   teamId,
   country,
   existingItems,
+  schedulePrefs,
   onAdd,
   onRemove,
+  onUpdateItem,
+  onMoveToTop,
 }: DiscoverLibraryProps) {
   const { language, t, formatGenre, formatCountry } = useI18n();
 
@@ -235,12 +254,19 @@ export function DiscoverLibrary({
   );
   const [addingKey, setAddingKey] = useState<string | null>(null);
   const [removingKey, setRemovingKey] = useState<string | null>(null);
+  const [updatingKey, setUpdatingKey] = useState<string | null>(null);
   const [justAddedKeys, setJustAddedKeys] = useState<Set<string>>(
     () => new Set(),
   );
   const [addedItemIds, setAddedItemIds] = useState<Map<string, string>>(
     () => new Map(),
   );
+  const [expandedQuickKeys, setExpandedQuickKeys] = useState<Set<string>>(
+    () => new Set(),
+  );
+  const [quickOptionsByKey, setQuickOptionsByKey] = useState<
+    Record<string, QuickAddOptions>
+  >({});
   const [actionError, setActionError] = useState<string | null>(null);
   const [detailItem, setDetailItem] = useState<MediaSearchResult | null>(null);
 
@@ -396,6 +422,14 @@ export function DiscoverLibrary({
       );
     }
     return { byImdb, byTitle };
+  }, [existingItems]);
+
+  const existingItemById = useMemo(() => {
+    const map = new Map<string, WatchItem>();
+    for (const item of existingItems) {
+      map.set(item.id, item);
+    }
+    return map;
   }, [existingItems]);
 
   const findTrackedEntry = (
@@ -634,10 +668,46 @@ export function DiscoverLibrary({
     setActionError(null);
   };
 
-  const handleAddToQueue = async (item: MediaSearchResult) => {
+  const getQuickOptions = (
+    key: string,
+    existingItem?: WatchItem,
+  ): QuickAddOptions => {
+    const local = quickOptionsByKey[key];
+    if (local) return local;
+    if (existingItem) {
+      return {
+        scheduledDate: existingItem.scheduledDate ?? null,
+        placeAtTop: existingItem.position === 0,
+        status: existingItem.status === 'watching' ? 'watching' : 'queued',
+        currentSeason: existingItem.seriesProgress?.currentSeason ?? 1,
+        currentEpisode: existingItem.seriesProgress?.currentEpisode ?? 0,
+        notes: existingItem.notes ?? '',
+      };
+    }
+    return { scheduledDate: null };
+  };
+
+  const setQuickOptions = (key: string, next: QuickAddOptions) => {
+    setQuickOptionsByKey((prev) => ({ ...prev, [key]: next }));
+  };
+
+  const toggleQuickExpand = (key: string) => {
+    setExpandedQuickKeys((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
+
+  const handleAddToQueue = async (
+    item: MediaSearchResult,
+    overrideQuick?: QuickAddOptions,
+  ) => {
     const key = itemIdentityKey(item);
     setActionError(null);
     setAddingKey(key);
+    const opts = overrideQuick ?? quickOptionsByKey[key];
     try {
       const res = (await onAdd({
         teamId,
@@ -649,6 +719,7 @@ export function DiscoverLibrary({
         externalIds: item.externalIds,
         country,
         clientToday: getLocalIsoDate(),
+        ...buildQuickAddFields(item.mediaType, opts),
       })) as { item?: { id?: string } } | undefined;
       const createdId = res?.item?.id;
       if (createdId) {
@@ -658,7 +729,15 @@ export function DiscoverLibrary({
           return next;
         });
       }
+      if (overrideQuick) {
+        setQuickOptions(key, overrideQuick);
+      }
       setJustAddedKeys((prev) => {
+        const next = new Set(prev);
+        next.add(key);
+        return next;
+      });
+      setExpandedQuickKeys((prev) => {
         const next = new Set(prev);
         next.add(key);
         return next;
@@ -669,6 +748,85 @@ export function DiscoverLibrary({
       );
     } finally {
       setAddingKey(null);
+    }
+  };
+
+  const handleQuickDateUpdate = async (
+    key: string,
+    itemId: string,
+    date: IsoDateString | null,
+  ) => {
+    if (!onUpdateItem) return;
+    setActionError(null);
+    setUpdatingKey(key);
+    try {
+      const existing = existingItemById.get(itemId);
+      await onUpdateItem(itemId, {
+        scheduledDate: date,
+        ...(existing ? { expectedItemVersion: existing.version } : {}),
+      });
+    } catch (err) {
+      setActionError(
+        err instanceof ApiError ? err.message : 'Failed to schedule item',
+      );
+    } finally {
+      setUpdatingKey(null);
+    }
+  };
+
+  const handleQuickMoveToTop = async (key: string, itemId: string) => {
+    if (!onMoveToTop) return;
+    setActionError(null);
+    setUpdatingKey(key);
+    try {
+      await onMoveToTop(itemId);
+    } catch (err) {
+      setActionError(
+        err instanceof ApiError ? err.message : 'Failed to reorder item',
+      );
+    } finally {
+      setUpdatingKey(null);
+    }
+  };
+
+  const handleQuickExtrasSave = async (
+    key: string,
+    itemId: string,
+    mediaTypeValue: MediaType,
+    extras: {
+      status: 'queued' | 'watching';
+      currentSeason?: number;
+      currentEpisode?: number;
+      notes?: string;
+    },
+  ) => {
+    if (!onUpdateItem) return;
+    setActionError(null);
+    setUpdatingKey(key);
+    try {
+      const existing = existingItemById.get(itemId);
+      const patch: UpdateWatchItemRequest = {
+        status: extras.status,
+        notes: extras.notes?.trim() ? extras.notes.trim() : null,
+        ...(mediaTypeValue === 'series'
+          ? {
+              seriesProgress: {
+                currentSeason: Math.max(1, extras.currentSeason ?? 1),
+                currentEpisode: Math.max(0, extras.currentEpisode ?? 0),
+                watchedEpisodes: existing?.seriesProgress?.watchedEpisodes,
+                totalEpisodes: existing?.seriesProgress?.totalEpisodes,
+              },
+            }
+          : {}),
+        ...(existing ? { expectedItemVersion: existing.version } : {}),
+      };
+      await onUpdateItem(itemId, patch);
+    } catch (err) {
+      setActionError(
+        err instanceof ApiError ? err.message : 'Failed to update item',
+      );
+    } finally {
+      setUpdatingKey(null);
     }
   };
 
@@ -1836,6 +1994,15 @@ export function DiscoverLibrary({
             const queueStatus = tracked.status;
             const isAdding = addingKey === key;
             const isRemoving = removingKey === key;
+            const isUpdating = updatingKey === key;
+            const existingItem = tracked.id
+              ? existingItemById.get(tracked.id)
+              : undefined;
+            const quickOpts = getQuickOptions(key, existingItem);
+            const showQuickStrip =
+              queueStatus !== 'completed' &&
+              (expandedQuickKeys.has(key) ||
+                (queueStatus === 'queued' && justAddedKeys.has(key)));
             const trailerHref =
               item.trailerUrl ??
               `https://www.youtube.com/results?search_query=${encodeURIComponent(
@@ -1846,7 +2013,11 @@ export function DiscoverLibrary({
               <article
                 key={key}
                 onClick={(e) => {
-                  if ((e.target as HTMLElement).closest('a, button')) return;
+                  if (
+                    (e.target as HTMLElement).closest('a, button, input, label')
+                  ) {
+                    return;
+                  }
                   setDetailItem(item);
                 }}
                 className="group rounded-2xl br-card p-3.5 flex flex-col justify-between gap-3 cursor-pointer"
@@ -1972,6 +2143,20 @@ export function DiscoverLibrary({
                         <Check className="w-3.5 h-3.5 shrink-0" />
                         {t('discover.inQueue')}
                       </span>
+                      {onUpdateItem && tracked.id && !showQuickStrip && (
+                        <button
+                          type="button"
+                          aria-label={t('quickSchedule.pickDay')}
+                          title={t('quickSchedule.pickDay')}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            toggleQuickExpand(key);
+                          }}
+                          className="w-9 h-9 sm:w-auto sm:h-auto sm:p-1.5 inline-flex items-center justify-center rounded-xl sm:rounded-lg bg-br-cyan-soft hover:bg-br-cyan-soft-hover text-br-cyan-text border border-br-cyan-line transition-all cursor-pointer"
+                        >
+                          <Calendar className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                       {onRemove && tracked.id && (
                         <button
                           type="button"
@@ -1998,24 +2183,79 @@ export function DiscoverLibrary({
                       {t('discover.watched')}
                     </span>
                   ) : (
-                    <button
-                      type="button"
-                      disabled={isAdding}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        void handleAddToQueue(item);
-                      }}
-                      className="min-h-9 inline-flex items-center gap-1 px-3.5 py-1.5 rounded-xl sm:rounded-lg br-btn-primary active:scale-95 disabled:opacity-60 font-semibold text-xs sm:text-[11px] whitespace-nowrap cursor-pointer"
-                    >
-                      {isAdding ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
-                      ) : (
-                        <Plus className="w-3.5 h-3.5 shrink-0" />
-                      )}
-                      {t('discover.queueBtn')}
-                    </button>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        aria-label={t('quickSchedule.configureBeforeAdd')}
+                        title={t('quickSchedule.configureBeforeAdd')}
+                        aria-expanded={showQuickStrip}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          toggleQuickExpand(key);
+                        }}
+                        className={`w-9 h-9 sm:w-8 sm:h-8 shrink-0 inline-flex items-center justify-center rounded-xl sm:rounded-lg border transition-all cursor-pointer ${
+                          showQuickStrip || quickOpts.scheduledDate
+                            ? 'bg-br-cyan-soft text-br-cyan-text border-br-cyan-line'
+                            : 'bg-br-surface text-br-ink-2 border-br-line hover:text-br-cyan-text hover:border-br-cyan-line'
+                        }`}
+                      >
+                        <Calendar className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isAdding}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void handleAddToQueue(item);
+                        }}
+                        className="min-h-9 inline-flex items-center gap-1 px-3.5 py-1.5 rounded-xl sm:rounded-lg br-btn-primary active:scale-95 disabled:opacity-60 font-semibold text-xs sm:text-[11px] whitespace-nowrap cursor-pointer"
+                      >
+                        {isAdding ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                        ) : (
+                          <Plus className="w-3.5 h-3.5 shrink-0" />
+                        )}
+                        {t('discover.queueBtn')}
+                      </button>
+                    </div>
                   )}
                 </div>
+
+                {showQuickStrip && (
+                  <div className="pt-2 border-t border-br-line-subtle">
+                    <QuickScheduleBar
+                      value={quickOpts}
+                      onChange={(next) => setQuickOptions(key, next)}
+                      mediaType={item.mediaType}
+                      schedulePrefs={schedulePrefs}
+                      compact
+                      isBusy={isAdding || isUpdating}
+                      isAtTop={existingItem?.position === 0}
+                      onSelectDateImmediate={
+                        queueStatus === 'queued' && tracked.id && onUpdateItem
+                          ? (date) =>
+                              handleQuickDateUpdate(key, tracked.id!, date)
+                          : undefined
+                      }
+                      onMoveToTopImmediate={
+                        queueStatus === 'queued' && tracked.id && onMoveToTop
+                          ? () => handleQuickMoveToTop(key, tracked.id!)
+                          : undefined
+                      }
+                      onSaveExtrasImmediate={
+                        queueStatus === 'queued' && tracked.id && onUpdateItem
+                          ? (extras) =>
+                              handleQuickExtrasSave(
+                                key,
+                                tracked.id!,
+                                item.mediaType,
+                                extras,
+                              )
+                          : undefined
+                      }
+                    />
+                  </div>
+                )}
               </article>
             );
           })}
@@ -2052,6 +2292,15 @@ export function DiscoverLibrary({
       <TitleDetailModal
         item={detailItem}
         queueStatus={detailItem ? getQueueStatus(detailItem) : 'none'}
+        existingItem={
+          detailItem
+            ? (() => {
+                const trackedId = findTrackedEntry(detailItem).id;
+                return trackedId ? existingItemById.get(trackedId) : undefined;
+              })()
+            : undefined
+        }
+        schedulePrefs={schedulePrefs}
         isAdding={
           detailItem ? addingKey === itemIdentityKey(detailItem) : false
         }
@@ -2059,8 +2308,12 @@ export function DiscoverLibrary({
           detailItem ? removingKey === itemIdentityKey(detailItem) : false
         }
         onClose={() => setDetailItem(null)}
-        onAdd={handleAddToQueue}
+        onAdd={(enrichedItem, quickOptions) =>
+          handleAddToQueue(enrichedItem, quickOptions)
+        }
         onRemove={onRemove ? handleRemoveFromQueue : undefined}
+        onUpdateItem={onUpdateItem}
+        onMoveToTop={onMoveToTop}
         onSelectPerson={(name, role) => {
           selectPersonFilter(name, role ?? 'any');
           setDetailItem(null);

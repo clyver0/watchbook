@@ -30,6 +30,28 @@ export interface QuickAddOptions {
   notes?: string;
 }
 
+export function buildQuickAddFields(
+  mediaType: MediaType,
+  opts?: QuickAddOptions,
+) {
+  if (!opts) return {};
+  return {
+    ...(opts.scheduledDate ? { scheduledDate: opts.scheduledDate } : {}),
+    ...(opts.placeAtTop ? { placeAtTop: true } : {}),
+    ...(opts.status === 'watching' ? { status: 'watching' as const } : {}),
+    ...(opts.notes?.trim() ? { notes: opts.notes.trim() } : {}),
+    ...(mediaType === 'series' &&
+    ((opts.currentSeason ?? 1) > 1 || (opts.currentEpisode ?? 0) > 0)
+      ? {
+          seriesProgress: {
+            currentSeason: Math.max(1, opts.currentSeason ?? 1),
+            currentEpisode: Math.max(0, opts.currentEpisode ?? 0),
+          },
+        }
+      : {}),
+  };
+}
+
 export function formatShortPinDate(
   isoDate: string,
   lang: ResolvedLanguage,
@@ -150,6 +172,21 @@ export function QuickScheduleBar({
     }
   };
 
+  const openNativeDatePicker = () => {
+    const el = dateInputRef.current;
+    if (!el || isBusy) return;
+    try {
+      if (typeof el.showPicker === 'function') {
+        el.showPicker();
+        return;
+      }
+    } catch {
+      // Fallback for browsers where showPicker() throws or isn't supported
+    }
+    el.focus();
+    el.click();
+  };
+
   const handleToggleTop = () => {
     if (onMoveToTopImmediate) {
       if (!isAtTop) {
@@ -249,19 +286,25 @@ export function QuickScheduleBar({
         )}
 
         {/* Custom calendar date picker */}
-        <label
-          className={`${chipBase} relative ${isCustomDate ? chipActive : chipInactive}`}
-        >
-          <Calendar className="w-3 h-3 shrink-0" />
-          <span>
-            {isCustomDate
-              ? formatWeekdayShortDate(selectedDate, lang)
-              : t('quickSchedule.pickDay')}
-          </span>
+        <div className="relative shrink-0">
+          <button
+            type="button"
+            disabled={isBusy}
+            onClick={openNativeDatePicker}
+            className={`${chipBase} ${isCustomDate ? chipActive : chipInactive}`}
+          >
+            <Calendar className="w-3 h-3 shrink-0" />
+            <span>
+              {isCustomDate
+                ? formatWeekdayShortDate(selectedDate, lang)
+                : t('quickSchedule.pickDay')}
+            </span>
+          </button>
           <input
             ref={dateInputRef}
             type="date"
             aria-label={t('quickSchedule.pickDay')}
+            tabIndex={-1}
             min={todayIso}
             value={selectedDate ?? ''}
             disabled={isBusy}
@@ -271,9 +314,9 @@ export function QuickScheduleBar({
                 handlePickDate(raw as IsoDateString);
               }
             }}
-            className="absolute inset-0 opacity-0 cursor-pointer w-full h-full"
+            className="absolute inset-0 opacity-0 pointer-events-none w-full h-full"
           />
-        </label>
+        </div>
 
         {mode === 'date-only' && selectedDate && (
           <button

@@ -1253,8 +1253,17 @@ export function App() {
             teamId={activeTeamId}
             country={country}
             existingItems={watchlist.items}
+            schedulePrefs={activeTeam.schedulePrefs}
             onAdd={(payload) => watchlist.addItemMutation.mutateAsync(payload)}
             onRemove={(itemId) => watchlist.deleteItemMutation.mutateAsync(itemId)}
+            onUpdateItem={handleSaveEdit}
+            onMoveToTop={(itemId) =>
+              watchlist.reorderMutation.mutateAsync({
+                itemId,
+                toPosition: 0,
+                expectedQueueVersion: watchlist.queueVersion,
+              })
+            }
           />
         ) : (
           <WatchedDiary
