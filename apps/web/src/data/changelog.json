@@ -1,0 +1,85 @@
+[
+  {
+    "version": "1.2.0",
+    "date": "2026-12-30",
+    "commit": "041097d",
+    "title": {
+      "pt-BR": "Changelog de Novidades, Detalhes Rápidos e Auto-Update",
+      "en": "What's New Changelog, Quick Details & Auto-Update"
+    },
+    "changes": [
+      {
+        "type": "feat",
+        "pt-BR": "Novo pop-up de novidades que avisa automaticamente sempre que o Watchbook recebe uma atualização (também disponível em Configurações).",
+        "en": "New What's New pop-up that automatically highlights changes whenever Watchbook updates (also accessible anytime in Settings)."
+      },
+      {
+        "type": "feat",
+        "pt-BR": "Novo modal completo de detalhes do filme ou série direto da fila e do calendário, com ações rápidas de progresso.",
+        "en": "New full movie & series detail modal directly from your queue and calendar, with quick progress actions."
+      },
+      {
+        "type": "feat",
+        "pt-BR": "Atualização automática do PWA e do app: novas versões são detectadas e aplicadas automaticamente sem precisar limpar o cache.",
+        "en": "Automatic PWA & app updates: new releases are detected and applied automatically without manual cache clearing."
+      },
+      {
+        "type": "improvement",
+        "pt-BR": "Filtros de busca na Biblioteca aprimorados com suporte a Wikidata e melhor lógica de agendamento no calendário.",
+        "en": "Improved Library discovery filters powered by Wikidata and smarter calendar scheduling logic."
+      }
+    ]
+  },
+  {
+    "version": "1.1.0",
+    "date": "2026-12-28",
+    "commit": "047bb5d",
+    "title": {
+      "pt-BR": "Busca Inteligente com IA, Galeria de Fotos e UX Mobile",
+      "en": "AI Smart Filters, Photo Gallery & Mobile-First UX"
+    },
+    "changes": [
+      {
+        "type": "feat",
+        "pt-BR": "Filtros inteligentes com IA na Biblioteca, busca por atores e diretores, prêmios e galeria de fotos nos detalhes dos títulos.",
+        "en": "AI smart filters in the Library, cast & director search, awards highlights, and a photo gallery in title details."
+      },
+      {
+        "type": "improvement",
+        "pt-BR": "Visual mobile-first renovado na fila, modais e barra de navegação inferior para uso mais confortável no celular.",
+        "en": "Refreshed mobile-first experience across the queue, modals, and bottom navigation bar."
+      },
+      {
+        "type": "fix",
+        "pt-BR": "Corrigida a combinação de busca por texto junto com filtros de elenco/direção na Biblioteca.",
+        "en": "Fixed combining text queries with cast/crew people filters in Library discovery."
+      }
+    ]
+  },
+  {
+    "version": "1.0.0",
+    "date": "2026-12-28",
+    "commit": "ebf152b",
+    "title": {
+      "pt-BR": "Lançamento do Watchbook",
+      "en": "Watchbook Launch"
+    },
+    "changes": [
+      {
+        "type": "feat",
+        "pt-BR": "Listas pessoais e compartilhadas em tempo real para organizar filmes e séries, com fila arrastável e controle de episódios.",
+        "en": "Personal and real-time shared watchlists to organize movies and series, with drag-and-drop queue and episode tracking."
+      },
+      {
+        "type": "feat",
+        "pt-BR": "Calendário com rotina semanal personalizável, Diário de assistidos e guia de onde assistir no streaming por país.",
+        "en": "Customizable weekly watch schedule calendar, Watched Diary, and regional streaming availability guide."
+      },
+      {
+        "type": "feat",
+        "pt-BR": "Suporte completo a Português (BR) e Inglês com detecção automática, além de PWA e app Android.",
+        "en": "Full Portuguese (BR) and English support with automatic detection, plus installable PWA and Android app."
+      }
+    ]
+  }
+]

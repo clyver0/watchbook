@@ -1,19 +1,43 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
-function createBuildVersion(): { buildId: string; builtAt: string } {
+function readLatestAppVersion(): string {
+  try {
+    const raw = readFileSync(
+      resolve(__dirname, 'src/data/changelog.json'),
+      'utf8',
+    );
+    const parsed = JSON.parse(raw) as Array<{ version?: string }>;
+    const version = parsed[0]?.version?.trim();
+    if (version) return version;
+  } catch {
+    // Fallback below
+  }
+  return '0.1.0';
+}
+
+function createBuildVersion(): {
+  version: string;
+  buildId: string;
+  builtAt: string;
+} {
+  const version = readLatestAppVersion();
   const builtAt = new Date().toISOString();
   const shortRandom = Math.random().toString(36).slice(2, 8);
   const compactTs = builtAt.replace(/[-:T.Z]/g, '').slice(0, 14);
   return {
+    version,
     buildId: `${compactTs}-${shortRandom}`,
     builtAt,
   };
 }
 
 function versionManifestPlugin(version: {
+  version: string;
   buildId: string;
   builtAt: string;
 }): Plugin {
@@ -45,6 +69,7 @@ export default defineConfig(({ mode }) => {
 
   return {
     define: {
+      __APP_VERSION__: JSON.stringify(buildVersion.version),
       __APP_BUILD_ID__: JSON.stringify(buildVersion.buildId),
       __APP_BUILT_AT__: JSON.stringify(buildVersion.builtAt),
     },
@@ -64,12 +89,12 @@ export default defineConfig(({ mode }) => {
                 'apple-touch-icon.png',
               ],
               manifest: {
-                name: 'Watchbook — Couple Watchlist',
+                name: 'Watchbook',
                 short_name: 'Watchbook',
                 description:
-                  'Shared couple watchlist, episode tracker, and regional streaming guide.',
-                theme_color: '#0d0f14',
-                background_color: '#0d0f14',
+                  'Personal and shared watchlists, watch schedule, episode tracker, and regional streaming guide.',
+                theme_color: '#06090f',
+                background_color: '#06090f',
                 display: 'standalone',
                 start_url: '/',
                 icons: [
