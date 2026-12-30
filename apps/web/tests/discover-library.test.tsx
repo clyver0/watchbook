@@ -469,4 +469,92 @@ describe('DiscoverLibrary full catalog browsing', () => {
       expect(onRemove).toHaveBeenCalledTimes(2);
     });
   });
+
+  it('allows scheduling a day and queue options before adding from library card and TitleDetailModal', async () => {
+    vi.mocked(api.getMediaDetails).mockResolvedValue({
+      item: {
+        mediaType: 'series',
+        title: 'Severance',
+        year: 2022,
+        externalIds: { imdbId: 'tt11280740' },
+        source: 'cinemeta',
+      },
+    });
+    const onAdd = vi
+      .fn()
+      .mockResolvedValue({ item: { id: 'item-whiplash' }, queueVersion: 2 });
+    const onUpdateItem = vi.fn().mockResolvedValue({});
+    const qc = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+
+    render(
+      <QueryClientProvider client={qc}>
+        <DiscoverLibrary
+          teamId="team-1"
+          country="BR"
+          existingItems={[]}
+          onAdd={onAdd}
+          onUpdateItem={onUpdateItem}
+        />
+      </QueryClientProvider>,
+    );
+
+    await screen.findByRole('heading', { name: 'Whiplash' });
+
+    // 1. Pre-add from card using calendar toggle
+    const configButtons = screen.getAllByRole('button', {
+      name: /Schedule or set options before adding/i,
+    });
+    fireEvent.click(configButtons[0]!);
+    fireEvent.click(screen.getByRole('button', { name: /^Today$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^Top of queue$/i }));
+
+    const queueButtons = screen.getAllByRole('button', { name: /^queue$/i });
+    fireEvent.click(queueButtons[0]!);
+
+    await waitFor(() => {
+      expect(onAdd).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: 'Whiplash',
+          placeAtTop: true,
+          scheduledDate: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+        }),
+      );
+    });
+
+    // 2. Open TitleDetailModal on the second item and add with custom date + Top of queue
+    fireEvent.click(screen.getByRole('heading', { name: 'Severance' }));
+    const dialog = await screen.findByRole('dialog', {
+      name: /Severance details/i,
+    });
+
+    const modalDateInput = dialog.querySelector(
+      'input[type="date"]',
+    ) as HTMLInputElement;
+    expect(modalDateInput).toBeTruthy();
+    fireEvent.change(modalDateInput, { target: { value: '2030-07-20' } });
+
+    const modalTopBtn = Array.from(dialog.querySelectorAll('button')).find(
+      (btn) => /Top of queue/i.test(btn.textContent ?? ''),
+    );
+    expect(modalTopBtn).toBeTruthy();
+    fireEvent.click(modalTopBtn!);
+
+    const modalAddBtn = Array.from(dialog.querySelectorAll('button')).find(
+      (btn) => /Add to Watch Queue/i.test(btn.textContent ?? ''),
+    );
+    expect(modalAddBtn).toBeTruthy();
+    fireEvent.click(modalAddBtn!);
+
+    await waitFor(() => {
+      expect(onAdd).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: 'Severance',
+          placeAtTop: true,
+          scheduledDate: '2030-07-20',
+        }),
+      );
+    });
+  });
 });

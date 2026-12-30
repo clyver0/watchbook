@@ -399,5 +399,22 @@ describe('MediaPoster fallback and live SearchAddModal', () => {
         }),
       );
     });
+
+    // Clicking "Pick day" triggers showPicker() on the date input and picking a custom date saves it
+    const dateInput = screen.getByLabelText(/Pick day/i) as HTMLInputElement;
+    const showPickerSpy = vi.fn();
+    dateInput.showPicker = showPickerSpy;
+    fireEvent.click(screen.getByRole('button', { name: /Pick day/i }));
+    expect(showPickerSpy).toHaveBeenCalledTimes(1);
+
+    fireEvent.change(dateInput, { target: { value: '2030-06-15' } });
+    await waitFor(() => {
+      expect(onUpdateItem).toHaveBeenCalledWith(
+        'item-h2g2',
+        expect.objectContaining({
+          scheduledDate: '2030-06-15',
+        }),
+      );
+    });
   });
 });
