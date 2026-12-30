@@ -7,11 +7,13 @@ const SCHEMA_STATEMENTS = [
     email TEXT NOT NULL UNIQUE COLLATE NOCASE,
     display_name TEXT NOT NULL,
     password_hash TEXT NOT NULL,
+    last_active_team_id TEXT,
     created_at TEXT NOT NULL
   );`,
   `CREATE TABLE IF NOT EXISTS teams (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
+    kind TEXT NOT NULL DEFAULT 'custom',
     preferred_country TEXT NOT NULL DEFAULT 'BR',
     queue_version INTEGER NOT NULL DEFAULT 1,
     schedule_prefs_json TEXT,
@@ -50,6 +52,7 @@ const SCHEMA_STATEMENTS = [
     progress_json TEXT,
     notes TEXT,
     rating REAL,
+    scheduled_date TEXT,
     version INTEGER NOT NULL DEFAULT 1,
     added_by TEXT NOT NULL REFERENCES users(id),
     updated_by TEXT NOT NULL REFERENCES users(id),
@@ -101,6 +104,27 @@ export async function initSchema(db: Client): Promise<void> {
   try {
     await db.execute(
       `ALTER TABLE teams ADD COLUMN schedule_prefs_json TEXT;`,
+    );
+  } catch {
+    // Column already exists
+  }
+  try {
+    await db.execute(
+      `ALTER TABLE watch_items ADD COLUMN scheduled_date TEXT;`,
+    );
+  } catch {
+    // Column already exists
+  }
+  try {
+    await db.execute(
+      `ALTER TABLE users ADD COLUMN last_active_team_id TEXT;`,
+    );
+  } catch {
+    // Column already exists
+  }
+  try {
+    await db.execute(
+      `ALTER TABLE teams ADD COLUMN kind TEXT NOT NULL DEFAULT 'custom';`,
     );
   } catch {
     // Column already exists

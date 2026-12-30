@@ -6,6 +6,7 @@ import type {
   NextEpisodeInfo,
   SchedulePrefs,
   SeriesProgress,
+  TeamKind,
   TeamMember,
   TeamMemberRole,
   TeamSummary,
@@ -126,11 +127,26 @@ export function safeJsonParse<T>(raw: unknown, fallback: T): T {
   }
 }
 
+export function normalizeTeamKind(raw: unknown): TeamKind {
+  if (
+    raw === 'personal' ||
+    raw === 'couple' ||
+    raw === 'friends' ||
+    raw === 'custom'
+  ) {
+    return raw;
+  }
+  return 'custom';
+}
+
 export function mapUserRow(row: DbRow): User {
   return {
     id: String(row.id),
     email: String(row.email),
     displayName: String(row.display_name),
+    lastActiveTeamId: row.last_active_team_id
+      ? String(row.last_active_team_id)
+      : null,
     createdAt: String(row.created_at),
   };
 }
@@ -254,6 +270,9 @@ export function mapWatchItemRow(
     ...(row.rating !== null && row.rating !== undefined
       ? { rating: Number(row.rating) }
       : {}),
+    ...(row.scheduled_date !== null && row.scheduled_date !== undefined
+      ? { scheduledDate: String(row.scheduled_date) }
+      : {}),
     version: Number(row.version),
     addedByUserId: String(row.added_by),
     updatedByUserId: String(row.updated_by),
@@ -284,7 +303,7 @@ export async function getTeamSummary(
   teamId: string,
 ): Promise<TeamSummary | null> {
   const teamRes = await db.execute({
-    sql: `SELECT id, name, preferred_country, queue_version, schedule_prefs_json FROM teams WHERE id = ? LIMIT 1`,
+    sql: `SELECT id, name, kind, preferred_country, queue_version, schedule_prefs_json FROM teams WHERE id = ? LIMIT 1`,
     args: [teamId],
   });
   const teamRow = teamRes.rows[0];
@@ -317,6 +336,7 @@ export async function getTeamSummary(
   return {
     id: String(teamRow.id),
     name: String(teamRow.name),
+    kind: normalizeTeamKind(teamRow.kind),
     preferredCountry: String(teamRow.preferred_country),
     queueVersion: Number(teamRow.queue_version),
     ...(schedulePrefs ? { schedulePrefs } : {}),
@@ -329,7 +349,11 @@ export async function getUserTeams(
   userId: string,
 ): Promise<TeamSummary[]> {
   const memberships = await db.execute({
-    sql: `SELECT team_id FROM team_members WHERE user_id = ? ORDER BY joined_at DESC`,
+    sql: `SELECT tm.team_id
+          FROM team_members tm
+          INNER JOIN teams t ON t.id = tm.team_id
+          WHERE tm.user_id = ?
+          ORDER BY CASE WHEN t.kind = 'personal' THEN 0 ELSE 1 END ASC, tm.joined_at ASC`,
     args: [userId],
   });
 
@@ -339,6 +363,17 @@ export async function getUserTeams(
     if (summary) teams.push(summary);
   }
   return teams;
+}
+
+export async function setUserLastActiveTeam(
+  db: DbExecutor,
+  userId: string,
+  teamId: string | null,
+): Promise<void> {
+  await db.execute({
+    sql: `UPDATE users SET last_active_team_id = ? WHERE id = ?`,
+    args: [teamId, userId],
+  });
 }
 
 export async function loadMediaCacheForItems(

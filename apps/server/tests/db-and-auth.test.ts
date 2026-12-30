@@ -117,7 +117,7 @@ describe('DB client, health, CORS, auth & teams', () => {
     const unauth = await app.request('/api/auth/me');
     expect(unauth.status).toBe(401);
 
-    // Register User A -> teams: [] (no silent orphan solo team)
+    // Register User A -> creates default personal list and sets lastActiveTeamId
     const regA = await app.request('/api/auth/register', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -130,11 +130,15 @@ describe('DB client, health, CORS, auth & teams', () => {
     expect(regA.status).toBe(201);
     const dataA = (await regA.json()) as {
       token: string;
-      user: { id: string; email: string };
-      teams: unknown[];
+      user: { id: string; email: string; lastActiveTeamId: string | null };
+      teams: Array<{ id: string; name: string; kind: string; preferredCountry: string }>;
     };
     expect(dataA.user.email).toBe('alice@example.com');
-    expect(dataA.teams).toEqual([]);
+    expect(dataA.teams).toHaveLength(1);
+    expect(dataA.teams[0]!.name).toBe('Minha Lista');
+    expect(dataA.teams[0]!.kind).toBe('personal');
+    expect(dataA.user.lastActiveTeamId).toBe(dataA.teams[0]!.id);
+    const personalA = dataA.teams[0]!;
 
     // Duplicate email (case-insensitive) -> 409
     const dupReg = await app.request('/api/auth/register', {
@@ -148,24 +152,93 @@ describe('DB client, health, CORS, auth & teams', () => {
     });
     expect(dupReg.status).toBe(409);
 
-    // GET /api/teams/current before joining/creating -> 404 NO_TEAM
-    const noTeamRes = await app.request('/api/teams/current', {
+    // GET /api/teams/current resolves to personal list (lastActiveTeamId)
+    const initialCurrent = await app.request('/api/teams/current', {
       headers: { Authorization: `Bearer ${dataA.token}` },
     });
-    expect(noTeamRes.status).toBe(404);
-    expect((await noTeamRes.json()).code).toBe('NO_TEAM');
+    expect(initialCurrent.status).toBe(200);
+    expect((await initialCurrent.json()).team.id).toBe(personalA.id);
 
-    // Create team
+    // Cannot delete user's only list -> 400 CANNOT_DELETE_LAST_LIST
+    const deleteOnly = await app.request(`/api/teams/${personalA.id}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${dataA.token}` },
+    });
+    expect(deleteOnly.status).toBe(400);
+    expect((await deleteOnly.json()).code).toBe('CANNOT_DELETE_LAST_LIST');
+
+    // Create shared team (kind: couple) -> becomes lastActiveTeamId
+    advanceMs(1000);
     const createTeamRes = await app.request('/api/teams', {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${dataA.token}`,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ name: 'Alice & Bob', preferredCountry: 'BR' }),
+      body: JSON.stringify({
+        name: 'Alice & Bob',
+        kind: 'couple',
+        preferredCountry: 'BR',
+      }),
     });
     expect(createTeamRes.status).toBe(201);
-    const teamA = (await createTeamRes.json()).team as { id: string };
+    const teamA = (await createTeamRes.json()).team as {
+      id: string;
+      kind: string;
+      name: string;
+    };
+    expect(teamA.kind).toBe('couple');
+
+    // PATCH /api/teams/active switches active team and persists across /current and /me
+    const switchToPersonal = await app.request('/api/teams/active', {
+      method: 'PATCH',
+      headers: {
+        Authorization: `Bearer ${dataA.token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ teamId: personalA.id }),
+    });
+    expect(switchToPersonal.status).toBe(200);
+    const switchJson = await switchToPersonal.json();
+    expect(switchJson.activeTeamId).toBe(personalA.id);
+    expect(switchJson.team.id).toBe(personalA.id);
+
+    const meAfterSwitch = await app.request('/api/auth/me', {
+      headers: { Authorization: `Bearer ${dataA.token}` },
+    });
+    expect(meAfterSwitch.status).toBe(200);
+    const meJson = await meAfterSwitch.json();
+    expect(meJson.user.lastActiveTeamId).toBe(personalA.id);
+    // Personal list is ordered first, then joined_at ASC
+    expect(meJson.teams.map((t: { id: string }) => t.id)).toEqual([
+      personalA.id,
+      teamA.id,
+    ]);
+
+    // PATCH /api/teams/:teamId updates name/kind/country and rejects empty body
+    const emptyPatch = await app.request(`/api/teams/${teamA.id}`, {
+      method: 'PATCH',
+      headers: {
+        Authorization: `Bearer ${dataA.token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({}),
+    });
+    expect(emptyPatch.status).toBe(400);
+
+    const patchTeam = await app.request(`/api/teams/${teamA.id}`, {
+      method: 'PATCH',
+      headers: {
+        Authorization: `Bearer ${dataA.token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ name: 'Alice + Bob', preferredCountry: 'US' }),
+    });
+    expect(patchTeam.status).toBe(200);
+    const patchedTeam = (await patchTeam.json()).team;
+    expect(patchedTeam.name).toBe('Alice + Bob');
+    expect(patchedTeam.preferredCountry).toBe('US');
+    expect(patchedTeam.kind).toBe('couple');
 
     // Create invite
     const inviteRes = await app.request('/api/teams/invites', {
@@ -179,7 +252,7 @@ describe('DB client, health, CORS, auth & teams', () => {
     expect(inviteRes.status).toBe(201);
     const invite = (await inviteRes.json()).invite as { code: string };
 
-    // Register User B & User C
+    // Register User B (with custom personal list name & country) & User C
     const regB = await app.request('/api/auth/register', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -187,9 +260,19 @@ describe('DB client, health, CORS, auth & teams', () => {
         email: 'bob@example.com',
         password: 'password123',
         displayName: 'Bob',
+        personalListName: 'Filmes do Bob',
+        preferredCountry: 'PT',
       }),
     });
-    const tokenB = (await regB.json()).token as string;
+    const regBData = (await regB.json()) as {
+      token: string;
+      teams: Array<{ id: string; name: string; kind: string; preferredCountry: string }>;
+    };
+    const tokenB = regBData.token;
+    const personalB = regBData.teams[0]!;
+    expect(personalB.name).toBe('Filmes do Bob');
+    expect(personalB.kind).toBe('personal');
+    expect(personalB.preferredCountry).toBe('PT');
 
     const regC = await app.request('/api/auth/register', {
       method: 'POST',
@@ -202,19 +285,20 @@ describe('DB client, health, CORS, auth & teams', () => {
     });
     const tokenC = (await regC.json()).token as string;
 
-    // Bob creates his own solo team first, then later accepts Alice's invite
+    // Bob creates another custom list, then accepts Alice's invite
     advanceMs(1000);
-    await app.request('/api/teams', {
+    const bobCustomRes = await app.request('/api/teams', {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${tokenB}`,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ name: 'Bob Solo' }),
+      body: JSON.stringify({ name: 'Bob Friends', kind: 'friends' }),
     });
+    const bobCustomTeam = (await bobCustomRes.json()).team as { id: string };
 
     advanceMs(1000);
-    // Bob accepts Alice's invite
+    // Bob accepts Alice's invite -> becomes his active team
     const acceptB = await app.request('/api/teams/invites/accept', {
       method: 'POST',
       headers: {
@@ -228,7 +312,7 @@ describe('DB client, health, CORS, auth & teams', () => {
     expect(acceptBJson.team.id).toBe(teamA.id);
     expect(acceptBJson.team.members).toHaveLength(2);
 
-    // Bob's /api/teams/current deterministically resolves to most recently joined team (Alice & Bob)
+    // Bob's /api/teams/current resolves to his lastActiveTeamId (Alice + Bob)
     const currentB = await app.request('/api/teams/current', {
       headers: { Authorization: `Bearer ${tokenB}` },
     });
@@ -296,7 +380,7 @@ describe('DB client, health, CORS, auth & teams', () => {
     });
     expect(expiredAccept.status).toBe(410);
 
-    // Bad login password -> 401; valid login -> 200
+    // Bad login password -> 401; valid login -> 200 with personal list first & preserved lastActiveTeamId
     const badLogin = await app.request('/api/auth/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -311,7 +395,49 @@ describe('DB client, health, CORS, auth & teams', () => {
     });
     expect(goodLogin.status).toBe(200);
     const loginData = await goodLogin.json();
-    expect(loginData.teams[0].id).toBe(teamA.id);
+    expect(loginData.user.lastActiveTeamId).toBe(teamA.id);
+    expect(loginData.teams[0].id).toBe(personalB.id);
+    expect(loginData.teams.map((t: { id: string }) => t.id)).toEqual([
+      personalB.id,
+      bobCustomTeam.id,
+      teamA.id,
+    ]);
+
+    // Member leaves shared team -> deletes only membership, falls back activeTeamId to personal list
+    const bobLeaves = await app.request(`/api/teams/${teamA.id}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${tokenB}` },
+    });
+    expect(bobLeaves.status).toBe(200);
+    expect(await bobLeaves.json()).toEqual({
+      deletedTeamId: teamA.id,
+      activeTeamId: personalB.id,
+    });
+
+    // Shared team still exists for owner Alice with 1 member
+    const aliceChecksShared = await app.request(
+      `/api/teams/current?teamId=${teamA.id}`,
+      { headers: { Authorization: `Bearer ${dataA.token}` } },
+    );
+    expect(aliceChecksShared.status).toBe(200);
+    expect((await aliceChecksShared.json()).team.members).toHaveLength(1);
+
+    // Owner deletes shared team -> team removed completely
+    const aliceDeletesShared = await app.request(`/api/teams/${teamA.id}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${dataA.token}` },
+    });
+    expect(aliceDeletesShared.status).toBe(200);
+    expect(await aliceDeletesShared.json()).toEqual({
+      deletedTeamId: teamA.id,
+      activeTeamId: personalA.id,
+    });
+
+    const teamGone = await app.request(
+      `/api/teams/current?teamId=${teamA.id}`,
+      { headers: { Authorization: `Bearer ${dataA.token}` } },
+    );
+    expect(teamGone.status).toBe(403);
 
     db.close();
   });

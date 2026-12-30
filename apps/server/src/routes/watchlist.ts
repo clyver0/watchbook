@@ -156,20 +156,47 @@ export function createWatchlistRoutes(deps: {
         return null;
       }
 
-      const maxRes = await tx.execute({
-        sql: `SELECT COALESCE(MAX(position), -1) AS max_pos
-              FROM watch_items
-              WHERE team_id = ? AND status != 'completed'`,
-        args: [body.teamId],
-      });
-      const nextPos = Number(maxRes.rows[0]?.max_pos ?? -1) + 1;
+      const initialStatus: WatchStatus = body.status ?? 'queued';
+      const isCompleted = initialStatus === 'completed';
+      let nextPos: number | null = null;
+
+      if (!isCompleted) {
+        if (body.placeAtTop) {
+          await tx.execute({
+            sql: `UPDATE watch_items
+                  SET position = position + 1
+                  WHERE team_id = ? AND status != 'completed' AND position IS NOT NULL`,
+            args: [body.teamId],
+          });
+          nextPos = 0;
+        } else {
+          const maxRes = await tx.execute({
+            sql: `SELECT COALESCE(MAX(position), -1) AS max_pos
+                  FROM watch_items
+                  WHERE team_id = ? AND status != 'completed'`,
+            args: [body.teamId],
+          });
+          nextPos = Number(maxRes.rows[0]?.max_pos ?? -1) + 1;
+        }
+      }
+
+      const initialProgressJson =
+        body.mediaType === 'movie' && body.movieProgress
+          ? JSON.stringify(body.movieProgress)
+          : body.mediaType === 'series' && body.seriesProgress
+            ? JSON.stringify(body.seriesProgress)
+            : null;
+      const initialScheduledDate = isCompleted
+        ? null
+        : (body.scheduledDate ?? null);
+      const initialCompletedAt = isCompleted ? nowIso : null;
 
       await tx.execute({
         sql: `INSERT INTO watch_items (
                 id, team_id, media_type, title, year, poster_url, overview,
                 external_ids_json, position, status, progress_json, notes, rating,
-                version, added_by, updated_by, created_at, updated_at, completed_at
-              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', NULL, ?, NULL, 1, ?, ?, ?, ?, NULL)`,
+                scheduled_date, version, added_by, updated_by, created_at, updated_at, completed_at
+              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, 1, ?, ?, ?, ?, ?)`,
         args: [
           itemId,
           body.teamId,
@@ -180,11 +207,15 @@ export function createWatchlistRoutes(deps: {
           body.overview ?? null,
           JSON.stringify(body.externalIds ?? {}),
           nextPos,
+          initialStatus,
+          initialProgressJson,
           body.notes ?? null,
+          initialScheduledDate,
           user.id,
           user.id,
           nowIso,
           nowIso,
+          initialCompletedAt,
         ],
       });
 
@@ -623,6 +654,16 @@ export function createWatchlistRoutes(deps: {
               : null;
 
         const nextStatus: WatchStatus = body.status ?? currentStatus;
+        let nextScheduledDate: string | null =
+          body.scheduledDate !== undefined
+            ? body.scheduledDate
+            : currentRow.scheduled_date !== null &&
+                currentRow.scheduled_date !== undefined
+              ? String(currentRow.scheduled_date)
+              : null;
+        if (nextStatus === 'completed') {
+          nextScheduledDate = null;
+        }
         let nextCompletedAt: string | null =
           currentRow.completed_at !== null &&
           currentRow.completed_at !== undefined
@@ -661,6 +702,7 @@ export function createWatchlistRoutes(deps: {
                     progress_json = ?,
                     notes = ?,
                     rating = ?,
+                    scheduled_date = ?,
                     version = ?,
                     updated_by = ?,
                     updated_at = ?,
@@ -677,6 +719,7 @@ export function createWatchlistRoutes(deps: {
             nextProgressJson,
             nextNotes,
             nextRating,
+            nextScheduledDate,
             nextVersion,
             user.id,
             nowIso,

@@ -33,7 +33,7 @@ export function createRequireAuth(
     }
 
     const userRes = await db.execute({
-      sql: `SELECT id, email, display_name, created_at FROM users WHERE id = ? LIMIT 1`,
+      sql: `SELECT id, email, display_name, last_active_team_id, created_at FROM users WHERE id = ? LIMIT 1`,
       args: [verified.userId],
     });
     const userRow = userRes.rows[0];

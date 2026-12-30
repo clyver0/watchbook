@@ -75,6 +75,7 @@ export function createCoreApp(options: CreateCoreAppOptions): Hono {
       db: options.db,
       clock,
       jwtSecret: config.jwtSecret,
+      defaultCountry: config.defaultCountry,
     }),
   );
 
