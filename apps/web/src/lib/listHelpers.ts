@@ -90,6 +90,14 @@ export const LIST_KIND_STYLES: Record<TeamKind, ListKindVisualStyle> = {
   },
 };
 
+function formatMemberNames(team: TeamSummary, separator: string): string {
+  const names = team.members.map((m) => m.displayName);
+  if (names.length <= 3) {
+    return names.join(separator);
+  }
+  return `${names.slice(0, 2).join(', ')} +${names.length - 2}`;
+}
+
 export function formatListMembersSummary(
   team: TeamSummary,
   t: TranslateFn,
@@ -99,7 +107,7 @@ export function formatListMembersSummary(
     return t('lists.onlyYou');
   }
   const separator = kind === 'couple' ? ' & ' : ', ';
-  return team.members.map((m) => m.displayName).join(separator);
+  return formatMemberNames(team, separator);
 }
 
 export function formatListSubtitle(
@@ -114,25 +122,25 @@ export function formatListSubtitle(
     if (!hasMultipleMembers) {
       return `${t('lists.kind.personal')} · ${country}`;
     }
-    return `${team.members.map((m) => m.displayName).join(', ')} · ${country}`;
+    return `${formatMemberNames(team, ', ')} · ${country}`;
   }
 
   if (kind === 'couple') {
     if (hasMultipleMembers) {
-      return `${team.members.map((m) => m.displayName).join(' & ')} · ${country}`;
+      return `${formatMemberNames(team, ' & ')} · ${country}`;
     }
     return `${t('lists.kind.couple')} · ${country}`;
   }
 
   if (kind === 'friends') {
     if (hasMultipleMembers) {
-      return `${team.members.map((m) => m.displayName).join(', ')} · ${country}`;
+      return `${formatMemberNames(team, ', ')} · ${country}`;
     }
     return `${t('lists.kind.friends')} · ${country}`;
   }
 
   if (hasMultipleMembers) {
-    return `${team.members.map((m) => m.displayName).join(', ')} · ${country}`;
+    return `${formatMemberNames(team, ', ')} · ${country}`;
   }
   return `${t('lists.kind.custom')} · ${country}`;
 }

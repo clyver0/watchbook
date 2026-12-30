@@ -50,6 +50,42 @@ export function ListKindIcon({
   }
 }
 
+export function ListAvatar({
+  kind,
+  iconUrl,
+  sizeClass = 'w-9 h-9 rounded-xl',
+  iconClass = 'w-5 h-5',
+  alt = '',
+}: {
+  kind: TeamKind;
+  iconUrl?: string | null;
+  sizeClass?: string;
+  iconClass?: string;
+  alt?: string;
+}) {
+  const style = LIST_KIND_STYLES[kind];
+  if (iconUrl) {
+    return (
+      <div
+        className={`${sizeClass} border border-br-line-strong bg-br-surface overflow-hidden shrink-0 shadow-[inset_0_1px_0_rgba(255,255,255,0.1)]`}
+      >
+        <img
+          src={iconUrl}
+          alt={alt}
+          className="w-full h-full object-cover block"
+        />
+      </div>
+    );
+  }
+  return (
+    <div
+      className={`${sizeClass} border flex items-center justify-center shrink-0 transition-colors shadow-[inset_0_1px_0_rgba(255,255,255,0.1)] ${style.iconBg}`}
+    >
+      <ListKindIcon kind={kind} className={iconClass} />
+    </div>
+  );
+}
+
 export function ListSwitcher({
   connectionState,
   onOpenListsModal,
@@ -92,27 +128,27 @@ export function ListSwitcher({
   if (!activeTeam) return null;
 
   const activeKind = getListKind(activeTeam);
-  const activeStyle = LIST_KIND_STYLES[activeKind];
 
   return (
-    <div ref={containerRef} className="relative min-w-0 flex-1 sm:flex-initial">
+    <div ref={containerRef} className="relative min-w-0 flex-1">
       <button
         type="button"
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label={t('lists.switchAria')}
         onClick={() => setOpen((prev) => !prev)}
-        className="group max-w-full flex items-center gap-2.5 sm:gap-3 min-w-0 text-left rounded-xl py-1 pr-2 -ml-1 pl-1 hover:bg-br-overlay/50 active:scale-[0.99] transition-all cursor-pointer"
+        className="group max-w-full flex items-center gap-2.5 sm:gap-3 min-w-0 text-left rounded-xl py-1 pr-2.5 -ml-1 pl-1 hover:bg-br-overlay/50 active:scale-[0.99] transition-all cursor-pointer"
       >
-        <div
-          className={`w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 transition-colors shadow-[inset_0_1px_0_rgba(255,255,255,0.1)] ${activeStyle.iconBg}`}
-        >
-          <ListKindIcon kind={activeKind} className="w-5 h-5" />
-        </div>
+        <ListAvatar
+          kind={activeKind}
+          iconUrl={activeTeam.iconUrl}
+          sizeClass="w-9 h-9 rounded-xl"
+          iconClass="w-5 h-5"
+        />
 
-        <div className="min-w-0">
-          <div className="flex items-center gap-1.5 sm:gap-2">
-            <h1 className="text-sm sm:text-base font-bold tracking-tight text-br-ink group-hover:text-white truncate">
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+            <h1 className="text-sm sm:text-base font-bold tracking-tight text-br-ink group-hover:text-white truncate min-w-0">
               {activeTeam.name}
             </h1>
             <ChevronDown
@@ -122,7 +158,7 @@ export function ListSwitcher({
             />
             <span
               title={`Sync: ${connectionState}`}
-              className={`shrink-0 inline-flex items-center gap-1 px-1.5 sm:px-2 py-0.5 rounded-full text-[10px] font-medium border ${
+              className={`shrink-0 inline-flex items-center gap-1 px-1.5 lg:px-2 py-0.5 rounded-full text-[10px] font-medium border ${
                 connectionState === 'live'
                   ? 'bg-br-success-soft text-br-success-text border-br-success-line'
                   : connectionState === 'connecting'
@@ -135,7 +171,7 @@ export function ListSwitcher({
               ) : (
                 <WifiOff className="w-2.5 h-2.5" />
               )}
-              <span className="sr-only sm:not-sr-only">
+              <span className="sr-only lg:not-sr-only">
                 {connectionState === 'live'
                   ? t('sync.live')
                   : connectionState === 'connecting'
@@ -187,11 +223,12 @@ export function ListSwitcher({
                       : 'border border-transparent hover:bg-br-overlay/70'
                   }`}
                 >
-                  <div
-                    className={`w-8 h-8 rounded-lg border flex items-center justify-center shrink-0 ${style.iconBg}`}
-                  >
-                    <ListKindIcon kind={kind} className="w-4 h-4" />
-                  </div>
+                  <ListAvatar
+                    kind={kind}
+                    iconUrl={team.iconUrl}
+                    sizeClass="w-8 h-8 rounded-lg"
+                    iconClass="w-4 h-4"
+                  />
 
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5">

@@ -772,6 +772,8 @@ export function App() {
       ? 'max-w-6xl'
       : 'max-w-4xl';
 
+  const headerMaxWidth = isDesktopSplitActive ? 'max-w-7xl' : 'max-w-6xl';
+
   return (
     <div className="relative isolate min-h-dvh text-br-ink pb-[calc(5.25rem+env(safe-area-inset-bottom))] sm:pb-12">
       <div aria-hidden="true" className="br-atmosphere" />
@@ -779,7 +781,7 @@ export function App() {
       {/* Header */}
       <header className="sticky top-0 z-30 br-glass-header">
         <div
-          className={`${containerMaxWidth} mx-auto px-3 sm:px-4 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-3 transition-[max-width] duration-200`}
+          className={`${headerMaxWidth} mx-auto px-3 sm:px-4 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-4 transition-[max-width] duration-200`}
         >
           <ListSwitcher
             connectionState={sync.connectionState}
@@ -882,7 +884,7 @@ export function App() {
             <button
               type="button"
               disabled={appUpdate.isApplying}
-              onClick={() => void appUpdate.applyUpdateNow(true)}
+              onClick={() => void appUpdate.applyUpdateNow(false)}
               className="shrink-0 px-3.5 py-1.5 rounded-lg br-btn-success disabled:opacity-50 font-semibold text-xs cursor-pointer"
             >
               {appUpdate.isApplying
@@ -1505,7 +1507,9 @@ export function App() {
         isApplyingAppUpdate={appUpdate.isApplying}
         hasUnseenChangelog={changelog.hasUnseen}
         onCheckAppUpdate={() => appUpdate.checkNow()}
-        onApplyAppUpdate={() => appUpdate.applyUpdateNow(true)}
+        onApplyAppUpdate={(forceClear = false) =>
+          appUpdate.applyUpdateNow(forceClear)
+        }
         onOpenChangelog={() => changelog.openManual()}
         onClose={() => setSettingsOpen(false)}
         onOpenDiary={() => setActiveTab('diary')}

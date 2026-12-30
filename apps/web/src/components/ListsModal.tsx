@@ -1,8 +1,15 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+} from 'react';
 import {
   AlertTriangle,
   Check,
   Copy,
+  ImagePlus,
   LogOut,
   Plus,
   Sparkles,
@@ -11,10 +18,15 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import type { TeamInvite, TeamKind } from '@watchbook/shared';
+import {
+  MAX_TEAM_MEMBERS,
+  type TeamInvite,
+  type TeamKind,
+} from '@watchbook/shared';
 import { useAuth } from '../context/AuthContext';
 import { useI18n } from '../context/I18nContext';
 import { ApiError, api } from '../lib/api';
+import { IconUploadError, processListIconFile } from '../lib/imageUpload';
 import {
   getListKind,
   getListKindDescKey,
@@ -23,7 +35,7 @@ import {
   LIST_KIND_STYLES,
   LIST_KINDS,
 } from '../lib/listHelpers';
-import { ListKindIcon, type ListsModalTab } from './ListSwitcher';
+import { ListAvatar, ListKindIcon, type ListsModalTab } from './ListSwitcher';
 
 export interface ListsModalProps {
   isOpen: boolean;
@@ -55,6 +67,7 @@ export function ListsModal({
   // Manage tab state
   const [editName, setEditName] = useState('');
   const [editKind, setEditKind] = useState<TeamKind>('personal');
+  const [editIconUrl, setEditIconUrl] = useState<string | null>(null);
   const [savedNotice, setSavedNotice] = useState(false);
   const [invite, setInvite] = useState<TeamInvite | null>(null);
   const [copied, setCopied] = useState(false);
@@ -63,10 +76,13 @@ export function ListsModal({
   // Create tab state
   const [createKind, setCreateKind] = useState<TeamKind>('couple');
   const [createName, setCreateName] = useState('');
+  const [createIconUrl, setCreateIconUrl] = useState<string | null>(null);
 
   // Join tab state
   const [joinCode, setJoinCode] = useState('');
 
+  const editIconInputRef = useRef<HTMLInputElement | null>(null);
+  const createIconInputRef = useRef<HTMLInputElement | null>(null);
   const activeTeamIdRef = useRef<string | null>(activeTeam?.id ?? null);
   activeTeamIdRef.current = activeTeam?.id ?? null;
 
@@ -80,10 +96,12 @@ export function ListsModal({
     setCopied(false);
     setCreateName('');
     setCreateKind('couple');
+    setCreateIconUrl(null);
     setJoinCode('');
     if (activeTeam) {
       setEditName(activeTeam.name);
       setEditKind(getListKind(activeTeam));
+      setEditIconUrl(activeTeam.iconUrl ?? null);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, initialTab]);
@@ -92,6 +110,7 @@ export function ListsModal({
     if (!activeTeam) return;
     setEditName(activeTeam.name);
     setEditKind(getListKind(activeTeam));
+    setEditIconUrl(activeTeam.iconUrl ?? null);
     setInvite(null);
     setCopied(false);
     setSavedNotice(false);
@@ -104,7 +123,8 @@ export function ListsModal({
     if (!activeTeam) return;
     setEditName(activeTeam.name);
     setEditKind(getListKind(activeTeam));
-  }, [activeTeam?.name, activeTeam?.kind]);
+    setEditIconUrl(activeTeam.iconUrl ?? null);
+  }, [activeTeam?.name, activeTeam?.kind, activeTeam?.iconUrl]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -118,15 +138,51 @@ export function ListsModal({
   if (!isOpen || !activeTeam) return null;
 
   const activeKind = getListKind(activeTeam);
-  const activeStyle = LIST_KIND_STYLES[activeKind];
   const currentMember = activeTeam.members.find((m) => m.userId === user?.id);
   const isOwner = currentMember?.role === 'owner';
   const isBusy = busyAction !== null;
+  const isTeamFull = activeTeam.members.length >= MAX_TEAM_MEMBERS;
 
   const trimmedEditName = editName.trim();
+  const currentIconUrl = activeTeam.iconUrl ?? null;
   const hasEditChanges =
     trimmedEditName.length > 0 &&
-    (trimmedEditName !== activeTeam.name || editKind !== activeKind);
+    (trimmedEditName !== activeTeam.name ||
+      editKind !== activeKind ||
+      editIconUrl !== currentIconUrl);
+
+  const handleIconFileSelected = async (
+    e: ChangeEvent<HTMLInputElement>,
+    target: 'edit' | 'create',
+  ) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setError(null);
+    setBusyAction('icon');
+    try {
+      const dataUrl = await processListIconFile(file);
+      if (target === 'edit') {
+        setEditIconUrl(dataUrl);
+      } else {
+        setCreateIconUrl(dataUrl);
+      }
+    } catch (err) {
+      if (err instanceof IconUploadError) {
+        if (err.code === 'INVALID_TYPE') {
+          setError(t('lists.iconErrorInvalidType'));
+        } else if (err.code === 'TOO_LARGE') {
+          setError(t('lists.iconErrorTooLarge'));
+        } else {
+          setError(t('lists.iconErrorFailed'));
+        }
+      } else {
+        setError(t('lists.iconErrorFailed'));
+      }
+    } finally {
+      setBusyAction(null);
+    }
+  };
 
   const handleSaveListDetails = async (e: FormEvent) => {
     e.preventDefault();
@@ -138,6 +194,7 @@ export function ListsModal({
       await updateTeam(activeTeam.id, {
         name: trimmedEditName,
         kind: editKind,
+        ...(editIconUrl !== currentIconUrl ? { iconUrl: editIconUrl } : {}),
       });
       setSavedNotice(true);
       window.setTimeout(() => setSavedNotice(false), 2500);
@@ -204,8 +261,12 @@ export function ListsModal({
     setError(null);
     setBusyAction('create');
     try {
-      await createTeam(trimmed, { kind: createKind });
+      await createTeam(trimmed, {
+        kind: createKind,
+        ...(createIconUrl ? { iconUrl: createIconUrl } : {}),
+      });
       setCreateName('');
+      setCreateIconUrl(null);
       onClose();
     } catch (err) {
       setError(
@@ -269,11 +330,12 @@ export function ListsModal({
           />
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 min-w-0">
-              <div
-                className={`w-8 h-8 rounded-xl border flex items-center justify-center shrink-0 ${activeStyle.iconBg}`}
-              >
-                <ListKindIcon kind={activeKind} className="w-4 h-4" />
-              </div>
+              <ListAvatar
+                kind={activeKind}
+                iconUrl={activeTeam.iconUrl}
+                sizeClass="w-8 h-8 rounded-xl"
+                iconClass="w-4 h-4"
+              />
               <h2 className="text-base sm:text-lg font-semibold text-br-ink truncate">
                 {t('lists.modalTitle')}
               </h2>
@@ -364,7 +426,15 @@ export function ListsModal({
                               : 'br-recessed text-br-ink-2 hover:text-br-ink hover:border-br-line-strong'
                           }`}
                         >
-                          <ListKindIcon kind={kind} className="w-3.5 h-3.5" />
+                          {team.iconUrl ? (
+                            <img
+                              src={team.iconUrl}
+                              alt=""
+                              className="w-4 h-4 rounded object-cover shrink-0"
+                            />
+                          ) : (
+                            <ListKindIcon kind={kind} className="w-3.5 h-3.5" />
+                          )}
                           <span className="truncate max-w-40">{team.name}</span>
                         </button>
                       );
@@ -373,11 +443,62 @@ export function ListsModal({
                 </div>
               )}
 
-              {/* Rename & Edit List Type */}
+              {/* Rename, Icon & Edit List Type */}
               <form
                 onSubmit={handleSaveListDetails}
                 className="p-4 rounded-xl br-recessed space-y-3.5"
               >
+                <div className="space-y-1.5">
+                  <span className="block text-xs font-medium text-br-ink-2">
+                    {t('lists.iconLabel')}
+                  </span>
+                  <div className="flex items-center gap-3">
+                    <ListAvatar
+                      kind={editKind}
+                      iconUrl={editIconUrl}
+                      sizeClass="w-12 h-12 rounded-xl"
+                      iconClass="w-6 h-6"
+                    />
+                    <div className="flex-1 min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <input
+                          ref={editIconInputRef}
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp,image/gif"
+                          aria-label={t('lists.iconUploadBtn')}
+                          onChange={(e) => void handleIconFileSelected(e, 'edit')}
+                          className="hidden"
+                        />
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => editIconInputRef.current?.click()}
+                          className="min-h-8 inline-flex items-center gap-1.5 px-3 py-1 rounded-lg br-btn-secondary text-xs font-medium cursor-pointer disabled:opacity-50"
+                        >
+                          <ImagePlus className="w-3.5 h-3.5" />
+                          {editIconUrl
+                            ? t('lists.iconChangeBtn')
+                            : t('lists.iconUploadBtn')}
+                        </button>
+                        {editIconUrl && (
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => setEditIconUrl(null)}
+                            className="min-h-8 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium text-br-danger-text hover:bg-br-danger-soft border border-transparent hover:border-br-danger-line transition-colors cursor-pointer disabled:opacity-50"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                            {t('lists.iconRemoveBtn')}
+                          </button>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-br-ink-3">
+                        {t('lists.iconHint')}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
                 <div className="space-y-1.5">
                   <label
                     htmlFor="lists-edit-name"
@@ -442,9 +563,12 @@ export function ListsModal({
               <div className="space-y-2">
                 <h3 className="text-xs font-semibold uppercase tracking-wider text-br-ink-2 flex items-center gap-1.5">
                   <Users className="w-3.5 h-3.5" />{' '}
-                  {t('partner.members', { count: activeTeam.members.length })}
+                  {t('partner.members', {
+                    count: activeTeam.members.length,
+                    max: MAX_TEAM_MEMBERS,
+                  })}
                 </h3>
-                <ul className="space-y-2">
+                <ul className="space-y-2 max-h-60 overflow-y-auto overscroll-contain pr-0.5">
                   {activeTeam.members.map((m) => (
                     <li
                       key={m.userId}
@@ -494,7 +618,11 @@ export function ListsModal({
                   </button>
                 )}
 
-                {invite ? (
+                {isTeamFull ? (
+                  <p className="text-xs text-br-gold-text bg-br-gold-soft border border-br-gold-line rounded-xl px-3 py-2">
+                    {t('lists.teamFullNotice')}
+                  </p>
+                ) : invite ? (
                   <div className="flex items-center gap-2">
                     <div className="flex-1 min-w-0 px-3 py-2.5 rounded-xl bg-br-surface border border-br-cyan-line font-mono text-base tracking-widest text-br-cyan-text text-center select-all truncate">
                       {invite.code}
@@ -646,6 +774,57 @@ export function ListsModal({
                     </button>
                   );
                 })}
+              </div>
+
+              <div className="space-y-1.5">
+                <span className="block text-xs font-medium text-br-ink-2">
+                  {t('lists.iconLabel')}
+                </span>
+                <div className="flex items-center gap-3 p-3 rounded-xl br-recessed">
+                  <ListAvatar
+                    kind={createKind}
+                    iconUrl={createIconUrl}
+                    sizeClass="w-11 h-11 rounded-xl"
+                    iconClass="w-5 h-5"
+                  />
+                  <div className="flex-1 min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <input
+                        ref={createIconInputRef}
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp,image/gif"
+                        aria-label={t('lists.iconUploadBtn')}
+                        onChange={(e) => void handleIconFileSelected(e, 'create')}
+                        className="hidden"
+                      />
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => createIconInputRef.current?.click()}
+                        className="min-h-8 inline-flex items-center gap-1.5 px-3 py-1 rounded-lg br-btn-secondary text-xs font-medium cursor-pointer disabled:opacity-50"
+                      >
+                        <ImagePlus className="w-3.5 h-3.5" />
+                        {createIconUrl
+                          ? t('lists.iconChangeBtn')
+                          : t('lists.iconUploadBtn')}
+                      </button>
+                      {createIconUrl && (
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => setCreateIconUrl(null)}
+                          className="min-h-8 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium text-br-danger-text hover:bg-br-danger-soft border border-transparent hover:border-br-danger-line transition-colors cursor-pointer disabled:opacity-50"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                          {t('lists.iconRemoveBtn')}
+                        </button>
+                      )}
+                    </div>
+                    <p className="text-[11px] text-br-ink-3">
+                      {t('lists.iconHint')}
+                    </p>
+                  </div>
+                </div>
               </div>
 
               <div className="space-y-1.5">

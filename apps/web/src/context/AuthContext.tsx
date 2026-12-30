@@ -49,7 +49,9 @@ interface AuthContextValue {
   selectTeam: (teamId: string) => Promise<void>;
   createTeam: (
     name: string,
-    options?: string | { kind?: TeamKind; preferredCountry?: string },
+    options?:
+      | string
+      | { kind?: TeamKind; iconUrl?: string | null; preferredCountry?: string },
   ) => Promise<TeamSummary>;
   updateTeam: (
     teamId: string,
@@ -276,9 +278,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const createTeam = useCallback(
     async (
       name: string,
-      options?: string | { kind?: TeamKind; preferredCountry?: string },
+      options?:
+        | string
+        | {
+            kind?: TeamKind;
+            iconUrl?: string | null;
+            preferredCountry?: string;
+          },
     ) => {
       const kind = typeof options === 'object' ? options?.kind : undefined;
+      const iconUrl =
+        typeof options === 'object' ? options?.iconUrl : undefined;
       const preferredCountry =
         typeof options === 'string'
           ? options
@@ -286,6 +296,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const { team } = await api.createTeam({
         name,
         ...(kind ? { kind } : {}),
+        ...(iconUrl ? { iconUrl } : {}),
         preferredCountry,
       });
       setTeams((prev) => [team, ...prev.filter((t) => t.id !== team.id)]);
