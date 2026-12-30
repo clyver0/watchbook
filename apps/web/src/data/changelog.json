@@ -1,5 +1,31 @@
 [
   {
+    "version": "1.3.0",
+    "date": "2026-12-30",
+    "commit": "d42d90d",
+    "title": {
+      "pt-BR": "Atualização v1.3.0",
+      "en": "Update v1.3.0"
+    },
+    "changes": [
+      {
+        "type": "feat",
+        "pt-BR": "Update queue, calendar, discovery, and modal components.",
+        "en": "Update queue, calendar, discovery, and modal components."
+      },
+      {
+        "type": "feat",
+        "pt-BR": "Update core app, context, hooks, styles, and i18n for multi-list and new UX.",
+        "en": "Update core app, context, hooks, styles, and i18n for multi-list and new UX."
+      },
+      {
+        "type": "feat",
+        "pt-BR": "Add multi-list switcher, lists management, and quick scheduling components.",
+        "en": "Add multi-list switcher, lists management, and quick scheduling components."
+      }
+    ]
+  },
+  {
     "version": "1.2.0",
     "date": "2026-12-30",
     "commit": "041097d",
