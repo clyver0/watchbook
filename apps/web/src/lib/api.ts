@@ -10,6 +10,7 @@ import type {
   CreateInviteRequest,
   CreateInviteResponse,
   CreateTeamRequest,
+  DeleteTeamResponse,
   DeleteWatchItemResponse,
   LoginRequest,
   MediaAwardFilter,
@@ -26,10 +27,12 @@ import type {
   RegisterRequest,
   ReorderWatchlistRequest,
   ReorderWatchlistResponse,
+  SetActiveTeamResponse,
   SyncTicketResponse,
   TeamResponse,
   TeamsListResponse,
   UpdateSchedulePrefsRequest,
+  UpdateTeamRequest,
   UpdateWatchItemRequest,
   UpdateWatchItemResponse,
   VersionConflictResponse,
@@ -179,6 +182,31 @@ export const api = {
     return request<TeamResponse>('/teams', {
       method: 'POST',
       body: payload,
+    });
+  },
+
+  setActiveTeam(teamId: string): Promise<SetActiveTeamResponse> {
+    return request<SetActiveTeamResponse>('/teams/active', {
+      method: 'PATCH',
+      body: { teamId },
+    });
+  },
+
+  updateTeam(
+    teamId: string,
+    payload: UpdateTeamRequest,
+  ): Promise<TeamResponse> {
+    return request<TeamResponse>(`/teams/${encodeURIComponent(teamId)}`, {
+      method: 'PATCH',
+      body: payload,
+      teamId,
+    });
+  },
+
+  deleteTeam(teamId: string): Promise<DeleteTeamResponse> {
+    return request<DeleteTeamResponse>(`/teams/${encodeURIComponent(teamId)}`, {
+      method: 'DELETE',
+      teamId,
     });
   },
 

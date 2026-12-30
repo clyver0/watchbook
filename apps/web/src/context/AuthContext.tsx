@@ -4,11 +4,17 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import type { TeamSummary, User } from '@watchbook/shared';
+import type {
+  TeamKind,
+  TeamSummary,
+  UpdateTeamRequest,
+  User,
+} from '@watchbook/shared';
 import { ApiError, api } from '../lib/api';
 import {
   getStoredApiBaseUrlOverride,
@@ -36,11 +42,20 @@ interface AuthContextValue {
     email: string,
     password: string,
     displayName: string,
+    personalListName?: string,
   ) => Promise<void>;
   logout: () => Promise<void>;
   refreshAuth: () => Promise<void>;
   selectTeam: (teamId: string) => Promise<void>;
-  createTeam: (name: string, preferredCountry?: string) => Promise<TeamSummary>;
+  createTeam: (
+    name: string,
+    options?: string | { kind?: TeamKind; preferredCountry?: string },
+  ) => Promise<TeamSummary>;
+  updateTeam: (
+    teamId: string,
+    patch: UpdateTeamRequest,
+  ) => Promise<TeamSummary>;
+  deleteTeam: (teamId: string) => Promise<void>;
   acceptInvite: (code: string) => Promise<TeamSummary>;
   setCountry: (country: string) => Promise<void>;
   setApiBaseUrlOverride: (url: string) => Promise<void>;
@@ -58,10 +73,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [apiBaseUrlOverride, setApiBaseUrlOverrideState] = useState<string>('');
   const [resolvedApiBaseUrl, setResolvedApiBaseUrl] = useState<string>('/api');
 
+  const activeTeamIdRef = useRef<string | null>(activeTeamId);
+  activeTeamIdRef.current = activeTeamId;
+  const teamsRef = useRef<TeamSummary[]>(teams);
+  teamsRef.current = teams;
+  const activeTeamSyncChainRef = useRef<Promise<void>>(Promise.resolve());
+
   const resolveActiveTeam = useCallback(
     async (
       availableTeams: TeamSummary[],
       preferredTeamId?: string | null,
+      serverLastActiveTeamId?: string | null,
     ): Promise<string | null> => {
       if (availableTeams.length === 0) {
         await setStoredTeamId(null);
@@ -76,15 +98,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return preferredTeamId;
       }
 
+      if (
+        serverLastActiveTeamId &&
+        availableTeams.some((t) => t.id === serverLastActiveTeamId)
+      ) {
+        await setStoredTeamId(serverLastActiveTeamId);
+        return serverLastActiveTeamId;
+      }
+
       try {
         const { team } = await api.getCurrentTeam();
-        await setStoredTeamId(team.id);
-        return team.id;
+        if (availableTeams.some((t) => t.id === team.id)) {
+          await setStoredTeamId(team.id);
+          return team.id;
+        }
       } catch {
-        const fallbackId = availableTeams[0]?.id ?? null;
-        await setStoredTeamId(fallbackId);
-        return fallbackId;
+        // Fall back to personal or first available team
       }
+
+      const fallbackId =
+        availableTeams.find((t) => t.kind === 'personal')?.id ??
+        availableTeams[0]?.id ??
+        null;
+      await setStoredTeamId(fallbackId);
+      return fallbackId;
     },
     [],
   );
@@ -115,7 +152,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const me = await api.getMe();
       setUser(me.user);
       setTeams(me.teams);
-      const chosenTeamId = await resolveActiveTeam(me.teams, savedTeamId);
+      const chosenTeamId = await resolveActiveTeam(
+        me.teams,
+        savedTeamId,
+        me.user.lastActiveTeamId,
+      );
       setActiveTeamId(chosenTeamId);
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
@@ -139,13 +180,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!token) return;
     try {
       const me = await api.getMe();
-      setUser(me.user);
-      setTeams(me.teams);
       const savedTeamId = await getStoredTeamId();
       const chosenTeamId = await resolveActiveTeam(
         me.teams,
-        activeTeamId ?? savedTeamId,
+        activeTeamIdRef.current ?? savedTeamId,
+        me.user.lastActiveTeamId,
       );
+      setUser(me.user);
+      setTeams(me.teams);
       setActiveTeamId(chosenTeamId);
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
@@ -156,32 +198,55 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setActiveTeamId(null);
       }
     }
-  }, [activeTeamId, resolveActiveTeam]);
+  }, [resolveActiveTeam]);
 
   const login = useCallback(
     async (email: string, password: string) => {
       const res = await api.login({ email, password });
       await setStoredToken(res.token);
+      const chosenTeamId = await resolveActiveTeam(
+        res.teams,
+        res.user.lastActiveTeamId ?? null,
+        res.user.lastActiveTeamId ?? null,
+      );
+      queryClient.clear();
       setUser(res.user);
       setTeams(res.teams);
-      const chosenTeamId = await resolveActiveTeam(res.teams, null);
       setActiveTeamId(chosenTeamId);
-      queryClient.clear();
     },
     [queryClient, resolveActiveTeam],
   );
 
   const register = useCallback(
-    async (email: string, password: string, displayName: string) => {
-      const res = await api.register({ email, password, displayName });
+    async (
+      email: string,
+      password: string,
+      displayName: string,
+      personalListName?: string,
+    ) => {
+      const trimmedListName = personalListName?.trim();
+      const res = await api.register({
+        email,
+        password,
+        displayName,
+        ...(trimmedListName ? { personalListName: trimmedListName } : {}),
+        preferredCountry: country,
+      });
       await setStoredToken(res.token);
+      const chosenTeamId =
+        res.user.lastActiveTeamId &&
+        res.teams.some((t) => t.id === res.user.lastActiveTeamId)
+          ? res.user.lastActiveTeamId
+          : (res.teams.find((t) => t.kind === 'personal')?.id ??
+            res.teams[0]?.id ??
+            null);
+      await setStoredTeamId(chosenTeamId);
+      queryClient.clear();
       setUser(res.user);
       setTeams(res.teams);
-      const chosenTeamId = await resolveActiveTeam(res.teams, null);
       setActiveTeamId(chosenTeamId);
-      queryClient.clear();
     },
-    [queryClient, resolveActiveTeam],
+    [country, queryClient],
   );
 
   const logout = useCallback(async () => {
@@ -194,28 +259,78 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [queryClient]);
 
   const selectTeam = useCallback(async (teamId: string) => {
+    activeTeamIdRef.current = teamId;
     setActiveTeamId(teamId);
+    setUser((prev) => (prev ? { ...prev, lastActiveTeamId: teamId } : prev));
     await setStoredTeamId(teamId);
+    activeTeamSyncChainRef.current = activeTeamSyncChainRef.current
+      .then(async () => {
+        if (activeTeamIdRef.current !== teamId) return;
+        await api.setActiveTeam(teamId);
+      })
+      .catch(() => {
+        // Keep UI switch instant even if offline or request fails
+      });
   }, []);
 
   const createTeam = useCallback(
-    async (name: string, preferredCountry?: string) => {
+    async (
+      name: string,
+      options?: string | { kind?: TeamKind; preferredCountry?: string },
+    ) => {
+      const kind = typeof options === 'object' ? options?.kind : undefined;
+      const preferredCountry =
+        typeof options === 'string'
+          ? options
+          : (options?.preferredCountry ?? country);
       const { team } = await api.createTeam({
         name,
-        preferredCountry: preferredCountry ?? country,
+        ...(kind ? { kind } : {}),
+        preferredCountry,
       });
       setTeams((prev) => [team, ...prev.filter((t) => t.id !== team.id)]);
       setActiveTeamId(team.id);
+      setUser((prev) => (prev ? { ...prev, lastActiveTeamId: team.id } : prev));
       await setStoredTeamId(team.id);
       return team;
     },
     [country],
   );
 
+  const updateTeam = useCallback(
+    async (teamId: string, patch: UpdateTeamRequest) => {
+      const { team } = await api.updateTeam(teamId, patch);
+      setTeams((prev) => prev.map((t) => (t.id === team.id ? team : t)));
+      return team;
+    },
+    [],
+  );
+
+  const deleteTeam = useCallback(
+    async (teamId: string) => {
+      const res = await api.deleteTeam(teamId);
+      const remaining = teamsRef.current.filter((t) => t.id !== teamId);
+      setTeams((prev) => prev.filter((t) => t.id !== teamId));
+      const nextActiveId =
+        res.activeTeamId && remaining.some((t) => t.id === res.activeTeamId)
+          ? res.activeTeamId
+          : (remaining[0]?.id ?? null);
+      activeTeamIdRef.current = nextActiveId;
+      setActiveTeamId(nextActiveId);
+      setUser((prev) =>
+        prev ? { ...prev, lastActiveTeamId: nextActiveId } : prev,
+      );
+      await setStoredTeamId(nextActiveId);
+      queryClient.removeQueries({ queryKey: ['watchlist', teamId] });
+    },
+    [queryClient],
+  );
+
   const acceptInvite = useCallback(async (code: string) => {
     const { team } = await api.acceptInvite({ code });
     setTeams((prev) => [team, ...prev.filter((t) => t.id !== team.id)]);
     setActiveTeamId(team.id);
+    setUser((prev) => (prev ? { ...prev, lastActiveTeamId: team.id } : prev));
     await setStoredTeamId(team.id);
     return team;
   }, []);
@@ -255,6 +370,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       refreshAuth,
       selectTeam,
       createTeam,
+      updateTeam,
+      deleteTeam,
       acceptInvite,
       setCountry,
       setApiBaseUrlOverride,
@@ -274,6 +391,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       refreshAuth,
       selectTeam,
       createTeam,
+      updateTeam,
+      deleteTeam,
       acceptInvite,
       setCountry,
       setApiBaseUrlOverride,

@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   reorderActiveItems,
@@ -16,16 +16,20 @@ export function watchlistQueryKey(teamId: string | null, country: string) {
 interface UseWatchlistOptions {
   teamId: string | null;
   country: string;
+  conflictMessage?: string;
   onConflictNotice?: (message: string) => void;
 }
 
 export function useWatchlist({
   teamId,
   country,
+  conflictMessage,
   onConflictNotice,
 }: UseWatchlistOptions) {
   const queryClient = useQueryClient();
   const queryKey = watchlistQueryKey(teamId, country);
+  const activeTeamIdRef = useRef(teamId);
+  activeTeamIdRef.current = teamId;
 
   const query = useQuery({
     queryKey,
@@ -39,28 +43,41 @@ export function useWatchlist({
   });
 
   const applyServerSnapshot = (
+    targetTeamId: string | null,
+    targetCountry: string,
     items: WatchItem[],
     queueVersion: number,
   ) => {
-    if (!teamId) return;
-    queryClient.setQueryData<WatchlistResponse>(queryKey, {
-      teamId,
-      country,
-      queueVersion,
-      unchanged: false,
-      items,
-    });
+    if (!targetTeamId) return;
+    queryClient.setQueryData<WatchlistResponse>(
+      watchlistQueryKey(targetTeamId, targetCountry),
+      {
+        teamId: targetTeamId,
+        country: targetCountry,
+        queueVersion,
+        unchanged: false,
+        items,
+      },
+    );
   };
 
   const addItemMutation = useMutation({
+    onMutate: (payload: AddWatchItemRequest) => ({
+      originTeamId: payload.teamId ?? teamId,
+      originCountry: payload.country ?? country,
+    }),
     mutationFn: (payload: AddWatchItemRequest) =>
       api.addWatchItem({ ...payload, country: payload.country ?? country }),
-    onSuccess: (res) => {
-      queryClient.setQueryData<WatchlistResponse>(queryKey, (prev) => {
+    onSuccess: (res, _vars, context) => {
+      const targetTeamId = context?.originTeamId ?? res.item.teamId ?? teamId;
+      const targetCountry = context?.originCountry ?? country;
+      if (!targetTeamId) return;
+      const targetKey = watchlistQueryKey(targetTeamId, targetCountry);
+      queryClient.setQueryData<WatchlistResponse>(targetKey, (prev) => {
         if (!prev) {
           return {
-            teamId: teamId!,
-            country,
+            teamId: targetTeamId,
+            country: targetCountry,
             queueVersion: res.queueVersion,
             unchanged: false,
             items: [res.item],
@@ -76,11 +93,15 @@ export function useWatchlist({
             : [...prev.items, res.item],
         };
       });
-      void queryClient.invalidateQueries({ queryKey });
+      void queryClient.invalidateQueries({ queryKey: targetKey });
     },
   });
 
   const updateItemMutation = useMutation({
+    onMutate: () => ({
+      originTeamId: teamId,
+      originCountry: country,
+    }),
     mutationFn: ({
       itemId,
       patch,
@@ -88,17 +109,32 @@ export function useWatchlist({
       itemId: string;
       patch: UpdateWatchItemRequest;
     }) => api.updateWatchItem(itemId, patch, teamId ?? undefined, country),
-    onSuccess: (res) => {
-      applyServerSnapshot(res.items, res.queueVersion);
+    onSuccess: (res, _vars, context) => {
+      const targetTeamId = context?.originTeamId ?? teamId;
+      const targetCountry = context?.originCountry ?? country;
+      applyServerSnapshot(targetTeamId, targetCountry, res.items, res.queueVersion);
     },
-    onError: (err) => {
+    onError: (err, _vars, context) => {
       if (isVersionConflictError(err)) {
+        const targetTeamId = context?.originTeamId ?? teamId;
+        const targetCountry = context?.originCountry ?? country;
         if (err.payload.items) {
-          applyServerSnapshot(err.payload.items, err.payload.queueVersion);
-        } else {
-          void queryClient.invalidateQueries({ queryKey });
+          applyServerSnapshot(
+            targetTeamId,
+            targetCountry,
+            err.payload.items,
+            err.payload.queueVersion,
+          );
+        } else if (targetTeamId) {
+          void queryClient.invalidateQueries({
+            queryKey: watchlistQueryKey(targetTeamId, targetCountry),
+          });
         }
-        onConflictNotice?.("Updated with partner's latest change");
+        if (targetTeamId === activeTeamIdRef.current) {
+          onConflictNotice?.(
+            conflictMessage ?? 'List updated with latest changes',
+          );
+        }
       }
     },
   });
@@ -123,8 +159,11 @@ export function useWatchlist({
         country,
       ),
     onMutate: async ({ itemId, toPosition }) => {
-      await queryClient.cancelQueries({ queryKey });
-      const previous = queryClient.getQueryData<WatchlistResponse>(queryKey);
+      const originTeamId = teamId;
+      const originCountry = country;
+      const originKey = watchlistQueryKey(originTeamId, originCountry);
+      await queryClient.cancelQueries({ queryKey: originKey });
+      const previous = queryClient.getQueryData<WatchlistResponse>(originKey);
       if (previous) {
         try {
           const optimisticItems = reorderActiveItems(
@@ -132,7 +171,7 @@ export function useWatchlist({
             itemId,
             toPosition,
           );
-          queryClient.setQueryData<WatchlistResponse>(queryKey, {
+          queryClient.setQueryData<WatchlistResponse>(originKey, {
             ...previous,
             items: optimisticItems,
           });
@@ -140,32 +179,56 @@ export function useWatchlist({
           // Ignore invalid optimistic index; server response will correct it
         }
       }
-      return { previous };
+      return { previous, originTeamId, originCountry };
     },
-    onSuccess: (res) => {
-      applyServerSnapshot(res.items, res.queueVersion);
+    onSuccess: (res, _vars, context) => {
+      const targetTeamId = context?.originTeamId ?? teamId;
+      const targetCountry = context?.originCountry ?? country;
+      applyServerSnapshot(targetTeamId, targetCountry, res.items, res.queueVersion);
     },
     onError: (err, _vars, context) => {
+      const targetTeamId = context?.originTeamId ?? teamId;
+      const targetCountry = context?.originCountry ?? country;
       if (isVersionConflictError(err)) {
         if (err.payload.items) {
-          applyServerSnapshot(err.payload.items, err.payload.queueVersion);
-        } else {
-          void queryClient.invalidateQueries({ queryKey });
+          applyServerSnapshot(
+            targetTeamId,
+            targetCountry,
+            err.payload.items,
+            err.payload.queueVersion,
+          );
+        } else if (targetTeamId) {
+          void queryClient.invalidateQueries({
+            queryKey: watchlistQueryKey(targetTeamId, targetCountry),
+          });
         }
-        onConflictNotice?.("Updated with partner's latest change");
+        if (targetTeamId === activeTeamIdRef.current) {
+          onConflictNotice?.(
+            conflictMessage ?? 'List updated with latest changes',
+          );
+        }
         return;
       }
-      if (context?.previous) {
-        queryClient.setQueryData(queryKey, context.previous);
+      if (context?.previous && targetTeamId) {
+        queryClient.setQueryData(
+          watchlistQueryKey(targetTeamId, targetCountry),
+          context.previous,
+        );
       }
     },
   });
 
   const deleteItemMutation = useMutation({
+    onMutate: () => ({
+      originTeamId: teamId,
+      originCountry: country,
+    }),
     mutationFn: (itemId: string) =>
       api.deleteWatchItem(itemId, teamId ?? undefined, country),
-    onSuccess: (res) => {
-      applyServerSnapshot(res.items, res.queueVersion);
+    onSuccess: (res, _vars, context) => {
+      const targetTeamId = context?.originTeamId ?? teamId;
+      const targetCountry = context?.originCountry ?? country;
+      applyServerSnapshot(targetTeamId, targetCountry, res.items, res.queueVersion);
     },
   });
 

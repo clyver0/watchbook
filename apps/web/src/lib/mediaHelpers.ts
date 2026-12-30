@@ -22,33 +22,37 @@ export function getEpisodeStatusBadge(
       return {
         label: pt ? 'Lança Hoje' : 'Aired Today',
         className:
-          'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40',
+          'bg-br-success-soft text-br-success-text border border-br-success-line',
       };
     case 'upcoming':
       return {
         label: pt ? 'Em Breve' : 'Upcoming',
-        className: 'bg-amber-500/20 text-amber-300 border border-amber-500/40',
+        className:
+          'bg-br-gold-soft text-br-gold-text border border-br-gold-line',
       };
     case 'already_aired':
       return {
         label: pt ? 'Já Lançado' : 'Already Aired',
-        className: 'bg-sky-500/20 text-sky-300 border border-sky-500/40',
+        className:
+          'bg-br-cyan-soft text-br-cyan-text border border-br-cyan-line',
       };
     case 'ended':
       return {
         label: pt ? 'Finalizada' : 'Ended',
-        className: 'bg-zinc-700/60 text-zinc-300 border border-zinc-600/50',
+        className:
+          'bg-br-overlay/75 text-br-ink-2 border border-br-line',
       };
     case 'tba':
       return {
         label: pt ? 'A Definir' : 'TBA',
         className:
-          'bg-violet-500/20 text-violet-300 border border-violet-500/40',
+          'bg-br-steel-soft text-br-steel-text border border-br-steel-line',
       };
     default:
       return {
         label: pt ? 'Sem Data' : 'Status Unknown',
-        className: 'bg-zinc-800/80 text-zinc-400 border border-zinc-700/60',
+        className:
+          'bg-br-base/90 text-br-ink-3 border border-br-line-subtle',
       };
   }
 }
@@ -86,13 +90,13 @@ export function getMonetizationPillClass(type: MonetizationType): string {
   switch (type) {
     case 'flatrate':
     case 'free':
-      return 'bg-emerald-500/15 text-emerald-200 border-emerald-500/30';
+      return 'bg-br-success-soft text-br-success-text border-br-success-line';
     case 'ads':
-      return 'bg-sky-500/15 text-sky-200 border-sky-500/30';
+      return 'bg-br-cyan-soft text-br-cyan-text border-br-cyan-line';
     case 'rent':
-      return 'bg-amber-500/15 text-amber-200 border-amber-500/30';
+      return 'bg-br-gold-soft text-br-gold-text border-br-gold-line';
     case 'buy':
-      return 'bg-rose-500/15 text-rose-200 border-rose-500/30';
+      return 'bg-br-red-soft text-br-red-text border-br-red-line';
   }
 }
 

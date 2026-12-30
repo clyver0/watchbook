@@ -38,10 +38,13 @@ export function useCoupleSync({
   const versionRef = useRef(queueVersion);
   versionRef.current = queueVersion;
 
+  const activeTeamIdRef = useRef(teamId);
+  activeTeamIdRef.current = teamId;
+
   const onTeamChangedRef = useRef(onTeamChanged);
   onTeamChangedRef.current = onTeamChanged;
 
-  const refreshInFlightRef = useRef(false);
+  const refreshInFlightRef = useRef<Set<string>>(new Set());
 
   const catchUpWatchlist = useCallback(
     async (forceFetch = false) => {
@@ -70,7 +73,9 @@ export function useCoupleSync({
 
   const triggerDailyRefresh = useCallback(
     async (force = false) => {
-      if (!teamId || refreshInFlightRef.current) return;
+      if (!teamId) return;
+      const flightKey = `${teamId}:${country}`;
+      if (refreshInFlightRef.current.has(flightKey)) return;
       const today = getLocalIsoDate();
 
       if (!force) {
@@ -80,8 +85,10 @@ export function useCoupleSync({
         }
       }
 
-      refreshInFlightRef.current = true;
-      setIsRefreshingDaily(true);
+      refreshInFlightRef.current.add(flightKey);
+      if (activeTeamIdRef.current === teamId) {
+        setIsRefreshingDaily(true);
+      }
       try {
         const res = await api.refreshDaily({
           teamId,
@@ -96,7 +103,8 @@ export function useCoupleSync({
             return {
               teamId,
               country,
-              queueVersion: versionRef.current,
+              queueVersion:
+                activeTeamIdRef.current === teamId ? versionRef.current : 1,
               unchanged: false,
               items: res.items,
             };
@@ -110,8 +118,10 @@ export function useCoupleSync({
       } catch {
         // Non-fatal: keep cached data until next foreground / manual refresh
       } finally {
-        refreshInFlightRef.current = false;
-        setIsRefreshingDaily(false);
+        refreshInFlightRef.current.delete(flightKey);
+        if (activeTeamIdRef.current === teamId) {
+          setIsRefreshingDaily(false);
+        }
       }
     },
     [country, queryClient, teamId],

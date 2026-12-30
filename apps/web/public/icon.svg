@@ -1,11 +1,27 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
-  <rect width="512" height="512" rx="112" fill="#0d0f14"/>
-  <rect x="28" y="28" width="456" height="456" rx="92" fill="#161922" stroke="#f59e0b" stroke-opacity="0.35" stroke-width="8"/>
-  <path d="M128 136c0-17.673 14.327-32 32-32h192c17.673 0 32 14.327 32 32v240c0 17.673-14.327 32-32 32H160c-17.673 0-32-14.327-32-32V136z" fill="#1e2330" stroke="#f59e0b" stroke-width="12"/>
-  <path d="M222 198l96 58-96 58V198z" fill="#f59e0b"/>
-  <circle cx="172" cy="156" r="10" fill="#fbbf24"/>
-  <circle cx="172" cy="206" r="10" fill="#fbbf24" fill-opacity="0.5"/>
-  <circle cx="172" cy="256" r="10" fill="#fbbf24" fill-opacity="0.5"/>
-  <circle cx="172" cy="306" r="10" fill="#fbbf24" fill-opacity="0.5"/>
-  <circle cx="172" cy="356" r="10" fill="#fbbf24" fill-opacity="0.5"/>
+  <defs>
+    <linearGradient id="brBg" x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0b1320"/>
+      <stop offset="55%" stop-color="#06090f"/>
+      <stop offset="100%" stop-color="#14090d"/>
+    </linearGradient>
+    <linearGradient id="brBorder" x1="28" y1="28" x2="484" y2="484" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#22c3e6" stop-opacity="0.65"/>
+      <stop offset="50%" stop-color="#1d2a40" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#cc1e2c" stop-opacity="0.75"/>
+    </linearGradient>
+    <linearGradient id="brPlay" x1="222" y1="198" x2="318" y2="314" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#e02938"/>
+      <stop offset="100%" stop-color="#b51623"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#brBg)"/>
+  <rect x="28" y="28" width="456" height="456" rx="92" fill="#101724" stroke="url(#brBorder)" stroke-width="8"/>
+  <path d="M128 136c0-17.673 14.327-32 32-32h192c17.673 0 32 14.327 32 32v240c0 17.673-14.327 32-32 32H160c-17.673 0-32-14.327-32-32V136z" fill="#162032" stroke="#22c3e6" stroke-opacity="0.78" stroke-width="10"/>
+  <path d="M222 198l96 58-96 58V198z" fill="url(#brPlay)"/>
+  <circle cx="172" cy="156" r="10" fill="#5ed4f2"/>
+  <circle cx="172" cy="206" r="10" fill="#5ed4f2" fill-opacity="0.5"/>
+  <circle cx="172" cy="256" r="10" fill="#5ed4f2" fill-opacity="0.4"/>
+  <circle cx="172" cy="306" r="10" fill="#ff7378" fill-opacity="0.55"/>
+  <circle cx="172" cy="356" r="10" fill="#ff7378" fill-opacity="0.85"/>
 </svg>

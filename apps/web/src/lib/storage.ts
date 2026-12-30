@@ -6,7 +6,9 @@ export const STORAGE_KEYS = {
   COUNTRY: 'watchbook_country',
   LANGUAGE: 'watchbook_language',
   API_BASE_URL: 'watchbook_api_base_url',
+  AGENDA_VIEW_MODE: 'watchbook_agenda_view_mode',
   LAST_DAILY_REFRESH_PREFIX: 'watchbook_last_refresh_',
+  LAST_SEEN_CHANGELOG_VERSION: 'watchbook_last_seen_changelog_version',
 } as const;
 
 async function getPref(key: string): Promise<string | null> {
@@ -109,6 +111,19 @@ export async function setStoredLanguagePreference(
   await setPref(STORAGE_KEYS.LANGUAGE, pref);
 }
 
+export type AgendaViewMode = 'schedule' | 'queue';
+
+export async function getStoredAgendaViewMode(): Promise<AgendaViewMode> {
+  const saved = await getPref(STORAGE_KEYS.AGENDA_VIEW_MODE);
+  return saved === 'queue' ? 'queue' : 'schedule';
+}
+
+export async function setStoredAgendaViewMode(
+  mode: AgendaViewMode,
+): Promise<void> {
+  await setPref(STORAGE_KEYS.AGENDA_VIEW_MODE, mode);
+}
+
 export async function getStoredApiBaseUrlOverride(): Promise<string> {
   const saved = await getPref(STORAGE_KEYS.API_BASE_URL);
   return saved?.trim() ?? '';
@@ -180,4 +195,17 @@ export async function setLastDailyRefreshDate(
     `${STORAGE_KEYS.LAST_DAILY_REFRESH_PREFIX}${teamId}_${normalizedCountry}`,
     isoDate,
   );
+}
+
+export async function getLastSeenChangelogVersion(): Promise<string | null> {
+  const saved = await getPref(STORAGE_KEYS.LAST_SEEN_CHANGELOG_VERSION);
+  return saved?.trim() ? saved.trim() : null;
+}
+
+export async function setLastSeenChangelogVersion(
+  version: string,
+): Promise<void> {
+  const trimmed = version.trim();
+  if (!trimmed) return;
+  await setPref(STORAGE_KEYS.LAST_SEEN_CHANGELOG_VERSION, trimmed);
 }
