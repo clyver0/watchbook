@@ -1,5 +1,35 @@
 [
   {
+    "version": "1.4.0",
+    "date": "2026-12-30",
+    "title": {
+      "pt-BR": "Agendamento Rápido na Biblioteca e Novo Ícone do App",
+      "en": "Quick Scheduling in Library & Refreshed App Icon"
+    },
+    "changes": [
+      {
+        "type": "feat",
+        "pt-BR": "Agendamento rápido direto nos cards da Biblioteca: clique no ícone de calendário para escolher a data (Hoje, Amanhã ou um dia específico), enviar para o topo da fila, marcar como assistindo, ajustar episódio ou deixar uma nota — antes mesmo de adicionar.",
+        "en": "Quick scheduling right on Library cards: tap the calendar icon to pick a watch date (Today, Tomorrow, or a custom day), send to top of queue, mark as watching, adjust episode progress, or add a note — even before adding."
+      },
+      {
+        "type": "feat",
+        "pt-BR": "Edição rápida nos detalhes do título: títulos já adicionados à fila agora exibem a barra de agendamento rápido dentro do modal de detalhes para alterar a data, mover para o topo ou salvar notas e progresso instantaneamente.",
+        "en": "Quick edit inside Title Details: items already in your queue now show the quick schedule bar in the detail modal so you can change dates, move to the top, or save notes and progress instantly."
+      },
+      {
+        "type": "improvement",
+        "pt-BR": "Novo ícone oficial do Watchbook aplicado em todo o app: tela de login, navegador, atalho PWA (iOS e Android) e ícones nativos do Android.",
+        "en": "Refreshed official Watchbook app icon rolled out across the login screen, browser, PWA home screen shortcuts (iOS & Android), and native Android launcher icons."
+      },
+      {
+        "type": "fix",
+        "pt-BR": "Seletor de data personalizada mais confiável: o botão \"Escolher dia\" agora abre corretamente o calendário nativo do sistema com fallback automático entre navegadores.",
+        "en": "More reliable custom date picker: the \"Pick day\" button now reliably opens the native calendar picker using showPicker() with an automatic browser fallback."
+      }
+    ]
+  },
+  {
     "version": "1.3.0",
     "date": "2026-12-30",
     "commit": "d42d90d",
