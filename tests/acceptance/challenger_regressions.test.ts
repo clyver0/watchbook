@@ -220,7 +220,7 @@ describe('Challenger Regressions — Concurrency, Edge Cases & Security Boundari
     });
 
     const team = await createTeam(ctx.app, owner.token, {
-      name: 'Single Use Team',
+      name: 'Multi Member Team',
       preferredCountry: 'BR',
     });
     const invite = await createInvite(ctx.app, owner.token, { teamId: team.id });
@@ -236,12 +236,42 @@ describe('Challenger Regressions — Concurrency, Edge Cases & Security Boundari
       }),
     ]);
 
-    const statuses = [res1.status, res2.status].sort((a, b) => a - b);
-    expect(statuses).toEqual([200, 409]);
+    expect([res1.status, res2.status]).toEqual([200, 200]);
 
-    const winner = res1.status === 200 ? res1 : res2;
-    const parsedWinner = AcceptInviteResponseSchema.parse(winner.data);
-    expect(parsedWinner.team.members).toHaveLength(2);
+    const currentTeam = await requestJson(
+      ctx.app,
+      'GET',
+      `/api/teams/current?teamId=${team.id}`,
+      { token: owner.token },
+    );
+    expect(currentTeam.status).toBe(200);
+    expect((currentTeam.data as { team: { members: unknown[] } }).team.members).toHaveLength(3);
+
+    // Fill up to 50 members total and verify 51st is rejected with 409 TEAM_FULL
+    const nowIso = clock.nowIso();
+    for (let i = 4; i <= 50; i += 1) {
+      const uid = `filler-user-${i}`;
+      await ctx.db.execute({
+        sql: `INSERT INTO users (id, email, display_name, password_hash, created_at) VALUES (?, ?, ?, 'hash', ?)`,
+        args: [uid, `filler${i}@example.com`, `Filler ${i}`, nowIso],
+      });
+      await ctx.db.execute({
+        sql: `INSERT INTO team_members (team_id, user_id, role, joined_at) VALUES (?, ?, 'member', ?)`,
+        args: [team.id, uid, nowIso],
+      });
+    }
+
+    const user51 = await registerUser(ctx.app, {
+      email: 'member51@example.com',
+      password: 'password-51',
+      displayName: 'Member 51',
+    });
+    const fullRes = await requestJson(ctx.app, 'POST', '/api/teams/invites/accept', {
+      token: user51.token,
+      body: { code: invite.code },
+    });
+    expect(fullRes.status).toBe(409);
+    expect((fullRes.data as { code?: string }).code).toBe('TEAM_FULL');
   });
 
   it('validates boundary inputs, XSS/special strings, idempotent complete/reopen, and head deletion auto-advance', async () => {

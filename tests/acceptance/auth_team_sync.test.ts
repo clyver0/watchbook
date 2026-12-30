@@ -284,7 +284,7 @@ describe('R2 Acceptance — Auth, Team Invites, IDOR Protection, Conflicts & SSE
     expect(dupParsed.alreadyMember).toBe(true);
     expect(dupParsed.team.members).toHaveLength(2);
 
-    // Already-used invite code attempted by User C -> 409 without mutating membership
+    // Reusable invite code accepted by User C -> 200 (groups support up to 50 members)
     const acceptUsedC = await requestJson(
       ctx.app,
       'POST',
@@ -294,7 +294,8 @@ describe('R2 Acceptance — Auth, Team Invites, IDOR Protection, Conflicts & SSE
         body: { code: validInvite.code },
       },
     );
-    expect(acceptUsedC.status).toBe(409);
+    expect(acceptUsedC.status).toBe(200);
+    expect(AcceptInviteResponseSchema.parse(acceptUsedC.data).team.members).toHaveLength(3);
 
     // Across fresh logins, User B's personal list stays first in teams[], while lastActiveTeamId & GET /api/teams/current resolve teamA
     const freshLoginB = await loginUser(ctx.app, {
@@ -326,7 +327,7 @@ describe('R2 Acceptance — Auth, Team Invites, IDOR Protection, Conflicts & SSE
     const explicitOutsider = await requestJson(
       ctx.app,
       'GET',
-      `/api/teams/current?teamId=${teamA.id}`,
+      `/api/teams/current?teamId=${olderTeamB.id}`,
       { token: userC.token },
     );
     expect(explicitOutsider.status).toBe(403);

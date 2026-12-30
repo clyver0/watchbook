@@ -192,7 +192,11 @@ function createMultiListFetch(state: MockServerState): typeof fetch {
         ...(typeof body.kind === 'string'
           ? { kind: body.kind as TeamKind }
           : {}),
+        ...(typeof body.iconUrl === 'string' ? { iconUrl: body.iconUrl } : {}),
       };
+      if (body.iconUrl === null) {
+        delete updated.iconUrl;
+      }
       state.updateRequests.push({
         teamId,
         name: typeof body.name === 'string' ? body.name : undefined,
@@ -575,5 +579,57 @@ describe('Multi-List Switcher, Personal-First Framing & ListsModal', () => {
     await screen.findByRole('heading', { name: 'My List' });
     expect(state.deleteRequests).toEqual(['team-created-3']);
     expect(state.teams.map((t) => t.name)).toEqual(['My List', 'Leo & Lívia']);
+  });
+
+  it('uploads and renders a custom image icon on a list via ListsModal', async () => {
+    const state = createBaseState({
+      teams: [
+        {
+          id: 'team-personal',
+          name: 'My List',
+          kind: 'personal',
+          preferredCountry: 'BR',
+          queueVersion: 1,
+          members: [makeMember('user-1', 'Leo', 'leo@example.com', 'owner')],
+        },
+      ],
+    });
+    await setStoredLanguagePreference('en');
+    await setStoredToken('tok-1');
+    globalThis.fetch = createMultiListFetch(state);
+
+    renderHarness();
+    await screen.findByRole('heading', { name: 'My List' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Switch active list' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Manage List' }));
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Lists & Sharing',
+    });
+
+    const fileInput = within(dialog).getByLabelText(
+      'Upload Image',
+    ) as HTMLInputElement;
+    const pngBytes = Uint8Array.from(
+      atob(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+      ),
+      (c) => c.charCodeAt(0),
+    );
+    const pngFile = new File([pngBytes], 'avatar.png', { type: 'image/png' });
+    fireEvent.change(fileInput, { target: { files: [pngFile] } });
+
+    await within(dialog).findByRole('button', { name: 'Remove' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await within(dialog).findByText('List updated!');
+
+    const switcherBtn = screen.getByRole('button', {
+      name: 'Switch active list',
+    });
+    const img = switcherBtn.querySelector('img');
+    expect(img).toBeTruthy();
+    expect(img?.getAttribute('src')).toMatch(
+      /^data:image\/(png|webp|jpeg);base64,/,
+    );
   });
 });

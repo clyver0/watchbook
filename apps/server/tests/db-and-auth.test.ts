@@ -331,7 +331,7 @@ describe('DB client, health, CORS, auth & teams', () => {
     expect(retryB.status).toBe(200);
     expect((await retryB.json()).alreadyMember).toBe(true);
 
-    // Carol tries to reuse already accepted invite -> 409
+    // Carol can also reuse the same invite code (multi-member groups up to 50) -> 200
     const usedByCarol = await app.request('/api/teams/invites/accept', {
       method: 'POST',
       headers: {
@@ -340,7 +340,8 @@ describe('DB client, health, CORS, auth & teams', () => {
       },
       body: JSON.stringify({ code: invite.code }),
     });
-    expect(usedByCarol.status).toBe(409);
+    expect(usedByCarol.status).toBe(200);
+    expect((await usedByCarol.json()).team.members).toHaveLength(3);
 
     // Unknown invite -> 404
     const missingInv = await app.request('/api/teams/invites/accept', {
@@ -354,12 +355,22 @@ describe('DB client, health, CORS, auth & teams', () => {
     expect(missingInv.status).toBe(404);
 
     // Explicit non-member on /api/teams/current?teamId=... -> 403
-    const carolIdor = await app.request(`/api/teams/current?teamId=${teamA.id}`, {
+    const carolIdor = await app.request(`/api/teams/current?teamId=${bobCustomTeam.id}`, {
       headers: { Authorization: `Bearer ${tokenC}` },
     });
     expect(carolIdor.status).toBe(403);
 
     // Expired invite -> 410
+    const regD = await app.request('/api/auth/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'dave@example.com',
+        password: 'password123',
+        displayName: 'Dave',
+      }),
+    });
+    const tokenD = (await regD.json()).token as string;
     const shortInvRes = await app.request('/api/teams/invites', {
       method: 'POST',
       headers: {
@@ -373,12 +384,49 @@ describe('DB client, health, CORS, auth & teams', () => {
     const expiredAccept = await app.request('/api/teams/invites/accept', {
       method: 'POST',
       headers: {
-        Authorization: `Bearer ${tokenC}`,
+        Authorization: `Bearer ${tokenD}`,
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({ code: shortCode }),
     });
     expect(expiredAccept.status).toBe(410);
+
+    // Custom image icon upload (PATCH iconUrl, verify in GET, reject SVG, clear with null)
+    const samplePng =
+      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+    const patchIconRes = await app.request(`/api/teams/${teamA.id}`, {
+      method: 'PATCH',
+      headers: {
+        Authorization: `Bearer ${dataA.token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ iconUrl: samplePng }),
+    });
+    expect(patchIconRes.status).toBe(200);
+    expect((await patchIconRes.json()).team.iconUrl).toBe(samplePng);
+
+    const invalidSvgRes = await app.request(`/api/teams/${teamA.id}`, {
+      method: 'PATCH',
+      headers: {
+        Authorization: `Bearer ${dataA.token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        iconUrl: 'data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=',
+      }),
+    });
+    expect(invalidSvgRes.status).toBe(400);
+
+    const clearIconRes = await app.request(`/api/teams/${teamA.id}`, {
+      method: 'PATCH',
+      headers: {
+        Authorization: `Bearer ${dataA.token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ iconUrl: null }),
+    });
+    expect(clearIconRes.status).toBe(200);
+    expect((await clearIconRes.json()).team.iconUrl).toBeUndefined();
 
     // Bad login password -> 401; valid login -> 200 with personal list first & preserved lastActiveTeamId
     const badLogin = await app.request('/api/auth/login', {
@@ -414,13 +462,13 @@ describe('DB client, health, CORS, auth & teams', () => {
       activeTeamId: personalB.id,
     });
 
-    // Shared team still exists for owner Alice with 1 member
+    // Shared team still exists for owner Alice with 2 remaining members (Alice + Carol)
     const aliceChecksShared = await app.request(
       `/api/teams/current?teamId=${teamA.id}`,
       { headers: { Authorization: `Bearer ${dataA.token}` } },
     );
     expect(aliceChecksShared.status).toBe(200);
-    expect((await aliceChecksShared.json()).team.members).toHaveLength(1);
+    expect((await aliceChecksShared.json()).team.members).toHaveLength(2);
 
     // Owner deletes shared team -> team removed completely
     const aliceDeletesShared = await app.request(`/api/teams/${teamA.id}`, {
