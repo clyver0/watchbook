@@ -303,7 +303,7 @@ export async function getTeamSummary(
   teamId: string,
 ): Promise<TeamSummary | null> {
   const teamRes = await db.execute({
-    sql: `SELECT id, name, kind, preferred_country, queue_version, schedule_prefs_json FROM teams WHERE id = ? LIMIT 1`,
+    sql: `SELECT id, name, kind, icon_url, preferred_country, queue_version, schedule_prefs_json FROM teams WHERE id = ? LIMIT 1`,
     args: [teamId],
   });
   const teamRow = teamRes.rows[0];
@@ -333,10 +333,16 @@ export async function getTeamSummary(
     joinedAt: String(r.joined_at),
   }));
 
+  const iconUrl =
+    typeof teamRow.icon_url === 'string' && teamRow.icon_url.trim().length > 0
+      ? teamRow.icon_url.trim()
+      : undefined;
+
   return {
     id: String(teamRow.id),
     name: String(teamRow.name),
     kind: normalizeTeamKind(teamRow.kind),
+    ...(iconUrl ? { iconUrl } : {}),
     preferredCountry: String(teamRow.preferred_country),
     queueVersion: Number(teamRow.queue_version),
     ...(schedulePrefs ? { schedulePrefs } : {}),

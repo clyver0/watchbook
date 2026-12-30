@@ -120,6 +120,19 @@ export const WatchItemSchema = z.object({
 
 export const TeamMemberRoleSchema = z.enum(['owner', 'member']);
 export const TeamKindSchema = z.enum(['personal', 'couple', 'friends', 'custom']);
+export const MAX_TEAM_MEMBERS = 50;
+
+export const TeamIconUrlSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(150_000, 'Icon image is too large')
+  .refine(
+    (val) =>
+      /^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(val) ||
+      /^https?:\/\/\S+$/i.test(val),
+    'Icon must be a valid image data URL (PNG, JPEG, WebP, or GIF) or HTTP(S) URL',
+  );
 
 export const TeamMemberSchema = z.object({
   userId: z.string().min(1),
@@ -165,6 +178,7 @@ export const TeamSummarySchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1),
   kind: TeamKindSchema.optional(),
+  iconUrl: TeamIconUrlSchema.optional(),
   preferredCountry: z.string().min(2),
   queueVersion: z.number().int().min(1),
   schedulePrefs: SchedulePrefsSchema.optional(),
@@ -222,12 +236,14 @@ export const AuthMeResponseSchema = z.object({
 export const CreateTeamRequestSchema = z.object({
   name: z.string().trim().min(1).max(80),
   kind: TeamKindSchema.optional(),
+  iconUrl: TeamIconUrlSchema.nullable().optional(),
   preferredCountry: CountryCodeSchema.optional(),
 });
 
 export const UpdateTeamRequestSchema = z.object({
   name: z.string().trim().min(1).max(80).optional(),
   kind: TeamKindSchema.optional(),
+  iconUrl: TeamIconUrlSchema.nullable().optional(),
   preferredCountry: CountryCodeSchema.optional(),
 });
 

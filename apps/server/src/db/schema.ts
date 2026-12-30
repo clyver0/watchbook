@@ -14,6 +14,7 @@ const SCHEMA_STATEMENTS = [
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
     kind TEXT NOT NULL DEFAULT 'custom',
+    icon_url TEXT,
     preferred_country TEXT NOT NULL DEFAULT 'BR',
     queue_version INTEGER NOT NULL DEFAULT 1,
     schedule_prefs_json TEXT,
@@ -126,6 +127,11 @@ export async function initSchema(db: Client): Promise<void> {
     await db.execute(
       `ALTER TABLE teams ADD COLUMN kind TEXT NOT NULL DEFAULT 'custom';`,
     );
+  } catch {
+    // Column already exists
+  }
+  try {
+    await db.execute(`ALTER TABLE teams ADD COLUMN icon_url TEXT;`);
   } catch {
     // Column already exists
   }

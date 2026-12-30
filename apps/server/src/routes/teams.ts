@@ -2,6 +2,7 @@ import {
   AcceptInviteRequestSchema,
   CreateInviteRequestSchema,
   CreateTeamRequestSchema,
+  MAX_TEAM_MEMBERS,
   SetActiveTeamRequestSchema,
   UpdateSchedulePrefsRequestSchema,
   UpdateTeamRequestSchema,
@@ -117,14 +118,23 @@ export function createTeamsRoutes(deps: {
     const teamId = crypto.randomUUID();
     const nowIso = deps.clock.nowIso();
     const kind = parsed.data.kind ?? 'custom';
+    const iconUrl = parsed.data.iconUrl ?? null;
     const preferredCountry =
       parsed.data.preferredCountry ?? deps.defaultCountry;
 
     const team = await withWriteTransaction(deps.db, async (tx) => {
       await tx.execute({
-        sql: `INSERT INTO teams (id, name, kind, preferred_country, queue_version, created_by, created_at)
-              VALUES (?, ?, ?, ?, 1, ?, ?)`,
-        args: [teamId, parsed.data.name, kind, preferredCountry, user.id, nowIso],
+        sql: `INSERT INTO teams (id, name, kind, icon_url, preferred_country, queue_version, created_by, created_at)
+              VALUES (?, ?, ?, ?, ?, 1, ?, ?)`,
+        args: [
+          teamId,
+          parsed.data.name,
+          kind,
+          iconUrl,
+          preferredCountry,
+          user.id,
+          nowIso,
+        ],
       });
 
       await tx.execute({
@@ -153,6 +163,21 @@ export function createTeamsRoutes(deps: {
       user.id,
     );
     if (forbidden) return forbidden;
+
+    const countRes = await deps.db.execute({
+      sql: `SELECT COUNT(*) AS member_count FROM team_members WHERE team_id = ?`,
+      args: [parsed.data.teamId],
+    });
+    const currentMemberCount = Number(countRes.rows[0]?.member_count ?? 0);
+    if (currentMemberCount >= MAX_TEAM_MEMBERS) {
+      return c.json(
+        {
+          error: `Group has reached the maximum of ${MAX_TEAM_MEMBERS} members`,
+          code: 'TEAM_FULL',
+        },
+        409,
+      );
+    }
 
     const expiresInHours = parsed.data.expiresInHours ?? 72;
     const nowMs = deps.clock.nowMs();
@@ -247,15 +272,16 @@ export function createTeamsRoutes(deps: {
           };
         }
 
-        if (
-          invite.accepted_by !== null &&
-          invite.accepted_by !== undefined &&
-          String(invite.accepted_by) !== user.id
-        ) {
+        const memberCountRes = await tx.execute({
+          sql: `SELECT COUNT(*) AS member_count FROM team_members WHERE team_id = ?`,
+          args: [teamId],
+        });
+        const memberCount = Number(memberCountRes.rows[0]?.member_count ?? 0);
+        if (memberCount >= MAX_TEAM_MEMBERS) {
           return {
             status: 409,
-            error: 'Invite was already accepted by another user',
-            code: 'INVITE_ALREADY_USED',
+            error: `Group has reached the maximum of ${MAX_TEAM_MEMBERS} members`,
+            code: 'TEAM_FULL',
           };
         }
 
@@ -324,6 +350,21 @@ export function createTeamsRoutes(deps: {
     );
     if (forbidden) return forbidden;
 
+    const countRes = await deps.db.execute({
+      sql: `SELECT COUNT(*) AS member_count FROM team_members WHERE team_id = ?`,
+      args: [parsed.data.teamId],
+    });
+    const currentMemberCount = Number(countRes.rows[0]?.member_count ?? 0);
+    if (currentMemberCount >= MAX_TEAM_MEMBERS) {
+      return c.json(
+        {
+          error: `Group has reached the maximum of ${MAX_TEAM_MEMBERS} members`,
+          code: 'TEAM_FULL',
+        },
+        409,
+      );
+    }
+
     const team = await getTeamSummary(deps.db, parsed.data.teamId);
     if (!team) {
       return c.json({ error: 'Team not found', code: 'TEAM_NOT_FOUND' }, 404);
@@ -346,6 +387,21 @@ export function createTeamsRoutes(deps: {
       user.id,
     );
     if (forbidden) return forbidden;
+
+    const countRes = await deps.db.execute({
+      sql: `SELECT COUNT(*) AS member_count FROM team_members WHERE team_id = ?`,
+      args: [parsed.data.teamId],
+    });
+    const currentMemberCount = Number(countRes.rows[0]?.member_count ?? 0);
+    if (currentMemberCount >= MAX_TEAM_MEMBERS) {
+      return c.json(
+        {
+          error: `Group has reached the maximum of ${MAX_TEAM_MEMBERS} members`,
+          code: 'TEAM_FULL',
+        },
+        409,
+      );
+    }
 
     const team = await withWriteTransaction(deps.db, async (tx) => {
       await tx.execute({
@@ -379,10 +435,11 @@ export function createTeamsRoutes(deps: {
     const parsed = await parseJsonBody(c, UpdateTeamRequestSchema);
     if (parsed.error) return parsed.error;
 
-    const { name, kind, preferredCountry } = parsed.data;
+    const { name, kind, iconUrl, preferredCountry } = parsed.data;
     if (
       name === undefined &&
       kind === undefined &&
+      iconUrl === undefined &&
       preferredCountry === undefined
     ) {
       return c.json(
@@ -406,6 +463,10 @@ export function createTeamsRoutes(deps: {
     if (kind !== undefined) {
       updates.push('kind = ?');
       args.push(kind);
+    }
+    if (iconUrl !== undefined) {
+      updates.push('icon_url = ?');
+      args.push(iconUrl);
     }
     if (preferredCountry !== undefined) {
       updates.push('preferred_country = ?');
