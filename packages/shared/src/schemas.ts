@@ -108,6 +108,7 @@ export const WatchItemSchema = z.object({
   seriesProgress: SeriesProgressSchema.optional(),
   notes: z.string().optional(),
   rating: z.number().min(0).max(10).optional(),
+  scheduledDate: IsoDateStringSchema.nullable().optional(),
   version: z.number().int().min(1),
   addedByUserId: z.string().min(1),
   updatedByUserId: z.string().min(1),
@@ -118,6 +119,7 @@ export const WatchItemSchema = z.object({
 });
 
 export const TeamMemberRoleSchema = z.enum(['owner', 'member']);
+export const TeamKindSchema = z.enum(['personal', 'couple', 'friends', 'custom']);
 
 export const TeamMemberSchema = z.object({
   userId: z.string().min(1),
@@ -162,6 +164,7 @@ export const UpdateSchedulePrefsRequestSchema = z.object({
 export const TeamSummarySchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1),
+  kind: TeamKindSchema.optional(),
   preferredCountry: z.string().min(2),
   queueVersion: z.number().int().min(1),
   schedulePrefs: SchedulePrefsSchema.optional(),
@@ -187,6 +190,7 @@ export const UserSchema = z.object({
   id: z.string().min(1),
   email: z.string().email(),
   displayName: z.string().min(1),
+  lastActiveTeamId: z.string().min(1).nullable().optional(),
   createdAt: z.string(),
 });
 
@@ -194,6 +198,8 @@ export const RegisterRequestSchema = z.object({
   email: z.string().trim().email(),
   password: z.string().min(6).max(128),
   displayName: z.string().trim().min(1).max(80),
+  personalListName: z.string().trim().min(1).max(80).optional(),
+  preferredCountry: CountryCodeSchema.optional(),
 });
 
 export const LoginRequestSchema = z.object({
@@ -215,7 +221,28 @@ export const AuthMeResponseSchema = z.object({
 // Team & Invite schemas
 export const CreateTeamRequestSchema = z.object({
   name: z.string().trim().min(1).max(80),
+  kind: TeamKindSchema.optional(),
   preferredCountry: CountryCodeSchema.optional(),
+});
+
+export const UpdateTeamRequestSchema = z.object({
+  name: z.string().trim().min(1).max(80).optional(),
+  kind: TeamKindSchema.optional(),
+  preferredCountry: CountryCodeSchema.optional(),
+});
+
+export const SetActiveTeamRequestSchema = z.object({
+  teamId: z.string().min(1),
+});
+
+export const SetActiveTeamResponseSchema = z.object({
+  activeTeamId: z.string().min(1),
+  team: TeamSummarySchema,
+});
+
+export const DeleteTeamResponseSchema = z.object({
+  deletedTeamId: z.string().min(1),
+  activeTeamId: z.string().min(1).nullable(),
 });
 
 export const TeamResponseSchema = z.object({
@@ -260,6 +287,11 @@ export const AddWatchItemRequestSchema = z.object({
   overview: z.string().max(4000).optional(),
   externalIds: ExternalIdsSchema.optional(),
   notes: z.string().max(2000).optional(),
+  scheduledDate: IsoDateStringSchema.nullable().optional(),
+  placeAtTop: z.boolean().optional(),
+  status: WatchStatusSchema.optional(),
+  movieProgress: MovieProgressSchema.optional(),
+  seriesProgress: SeriesProgressSchema.optional(),
   country: CountryCodeSchema.optional(),
   clientToday: IsoDateStringSchema.optional(),
 });
@@ -275,6 +307,7 @@ export const UpdateWatchItemRequestSchema = z.object({
   seriesProgress: SeriesProgressSchema.nullable().optional(),
   notes: z.string().max(2000).nullable().optional(),
   rating: z.number().min(0).max(10).nullable().optional(),
+  scheduledDate: IsoDateStringSchema.nullable().optional(),
   expectedItemVersion: z.number().int().min(1).optional(),
 });
 

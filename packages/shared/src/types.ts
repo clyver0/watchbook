@@ -14,6 +14,7 @@ import {
   CreateInviteRequestSchema,
   CreateInviteResponseSchema,
   CreateTeamRequestSchema,
+  DeleteTeamResponseSchema,
   DeleteWatchItemResponseSchema,
   EpisodePointerSchema,
   EpisodeReleaseStatusSchema,
@@ -43,17 +44,21 @@ import {
   SchedulePrefsSchema,
   SeasonSummarySchema,
   SeriesProgressSchema,
+  SetActiveTeamRequestSchema,
+  SetActiveTeamResponseSchema,
   SyncEventSchema,
   SyncEventTypeSchema,
   SyncTicketRequestSchema,
   SyncTicketResponseSchema,
   TeamInviteSchema,
+  TeamKindSchema,
   TeamMemberRoleSchema,
   TeamMemberSchema,
   TeamResponseSchema,
   TeamsListResponseSchema,
   TeamSummarySchema,
   UpdateSchedulePrefsRequestSchema,
+  UpdateTeamRequestSchema,
   UpdateWatchItemRequestSchema,
   UpdateWatchItemResponseSchema,
   UserSchema,
@@ -83,6 +88,7 @@ export type WatchProvider = z.infer<typeof WatchProviderSchema>;
 export type MediaRefreshInfo = z.infer<typeof MediaRefreshInfoSchema>;
 export type WatchItem = z.infer<typeof WatchItemSchema>;
 export type TeamMemberRole = z.infer<typeof TeamMemberRoleSchema>;
+export type TeamKind = z.infer<typeof TeamKindSchema>;
 export type TeamMember = z.infer<typeof TeamMemberSchema>;
 export type TeamSummary = z.infer<typeof TeamSummarySchema>;
 export type SyncEventType = z.infer<typeof SyncEventTypeSchema>;
@@ -93,6 +99,10 @@ export type LoginRequest = z.infer<typeof LoginRequestSchema>;
 export type AuthResponse = z.infer<typeof AuthResponseSchema>;
 export type AuthMeResponse = z.infer<typeof AuthMeResponseSchema>;
 export type CreateTeamRequest = z.infer<typeof CreateTeamRequestSchema>;
+export type UpdateTeamRequest = z.infer<typeof UpdateTeamRequestSchema>;
+export type SetActiveTeamRequest = z.infer<typeof SetActiveTeamRequestSchema>;
+export type SetActiveTeamResponse = z.infer<typeof SetActiveTeamResponseSchema>;
+export type DeleteTeamResponse = z.infer<typeof DeleteTeamResponseSchema>;
 export type TeamResponse = z.infer<typeof TeamResponseSchema>;
 export type TeamsListResponse = z.infer<typeof TeamsListResponseSchema>;
 export type CreateInviteRequest = z.infer<typeof CreateInviteRequestSchema>;

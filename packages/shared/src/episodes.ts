@@ -72,6 +72,12 @@ export function compareEpisodePointers(
   return a.episode - b.episode;
 }
 
+export function formatEpisodeCode(season: number, episode: number): string {
+  const s = Math.max(0, Math.floor(season));
+  const e = Math.max(0, Math.floor(episode));
+  return `S${String(s).padStart(2, '0')}E${String(e).padStart(2, '0')}`;
+}
+
 export interface SeriesEpisodeBounds {
   maxReleased: EpisodePointer | null;
   seasonsByNumber: Map<number, SeasonSummary>;
@@ -333,5 +339,223 @@ export function stepSeriesSeason(
       ...(totalEpisodes !== undefined ? { totalEpisodes } : {}),
     },
     blocked: false,
+  };
+}
+
+export interface EpisodeConfirmationAnalysis {
+  current: EpisodePointer;
+  nextExpected: EpisodePointer | null;
+  isAlreadyWatched: boolean;
+  isNextExpected: boolean;
+  pendingBefore: EpisodePointer[];
+  hasUnknownSeasonGap: boolean;
+  totalEpisodesToMark: number | null;
+  nextProgress: SeriesProgress;
+  nextOnlyProgress: SeriesProgress | null;
+}
+
+export function analyzeEpisodeConfirmation(
+  progress: SeriesProgress | undefined,
+  target: EpisodePointer,
+  nextEpisode?: NextEpisodeInfo,
+): EpisodeConfirmationAnalysis {
+  const current: EpisodePointer = {
+    season: Math.max(1, progress?.currentSeason ?? 1),
+    episode: Math.max(0, progress?.currentEpisode ?? 0),
+  };
+  const baseWatched = Math.max(0, progress?.watchedEpisodes ?? 0);
+  const totalEpisodes = nextEpisode?.totalEpisodes ?? progress?.totalEpisodes;
+  const bounds = getSeriesEpisodeBounds(nextEpisode);
+
+  const firstStep = stepSeriesEpisode(progress, 1, nextEpisode);
+  const nextExpected: EpisodePointer | null = firstStep.blocked
+    ? null
+    : {
+        season: firstStep.progress.currentSeason,
+        episode: firstStep.progress.currentEpisode,
+      };
+  const nextOnlyProgress: SeriesProgress | null = firstStep.blocked
+    ? null
+    : firstStep.progress;
+
+  const isAlreadyWatched = compareEpisodePointers(target, current) <= 0;
+  const isNextExpected =
+    nextExpected !== null &&
+    target.season === nextExpected.season &&
+    target.episode === nextExpected.episode;
+
+  const pendingBefore: EpisodePointer[] = [];
+  let hasUnknownSeasonGap = false;
+  let reachedTarget = isAlreadyWatched;
+
+  if (!isAlreadyWatched) {
+    let probeProgress: SeriesProgress = {
+      currentSeason: current.season,
+      currentEpisode: current.episode,
+      watchedEpisodes: baseWatched,
+      ...(totalEpisodes !== undefined ? { totalEpisodes } : {}),
+    };
+
+    const MAX_ITERATIONS = 100;
+
+    for (let i = 0; i < MAX_ITERATIONS; i++) {
+      const probeSeason = probeProgress.currentSeason;
+      const probeEpisode = probeProgress.currentEpisode;
+
+      if (probeSeason < target.season) {
+        const seasonInfo = bounds.seasonsByNumber.get(probeSeason);
+        if (!seasonInfo || seasonInfo.episodeCount <= 0) {
+          hasUnknownSeasonGap = true;
+          break;
+        }
+      }
+
+      const step = stepSeriesEpisode(probeProgress, 1, nextEpisode);
+      if (step.blocked) {
+        if (target.season > current.season && probeSeason < target.season) {
+          hasUnknownSeasonGap = true;
+        } else if (probeSeason === target.season) {
+          let ep = probeEpisode + 1;
+          while (ep < target.episode && pendingBefore.length < MAX_ITERATIONS) {
+            pendingBefore.push({ season: target.season, episode: ep });
+            ep++;
+          }
+          reachedTarget = ep >= target.episode;
+        }
+        break;
+      }
+
+      const cursor: EpisodePointer = {
+        season: step.progress.currentSeason,
+        episode: step.progress.currentEpisode,
+      };
+
+      if (probeSeason < target.season && cursor.season === probeSeason) {
+        const seasonInfo = bounds.seasonsByNumber.get(probeSeason);
+        if (
+          seasonInfo &&
+          seasonInfo.episodeCount > 0 &&
+          cursor.episode > seasonInfo.episodeCount
+        ) {
+          hasUnknownSeasonGap = true;
+          break;
+        }
+      }
+
+      const cmp = compareEpisodePointers(cursor, target);
+      if (cmp >= 0) {
+        reachedTarget = cmp === 0;
+        break;
+      }
+
+      pendingBefore.push(cursor);
+      probeProgress = step.progress;
+    }
+
+    if (!reachedTarget && target.season > current.season) {
+      hasUnknownSeasonGap = true;
+    }
+
+    if (
+      target.season > current.season &&
+      hasUnknownSeasonGap &&
+      pendingBefore.length === 0 &&
+      nextExpected !== null &&
+      compareEpisodePointers(nextExpected, target) < 0
+    ) {
+      pendingBefore.push(nextExpected);
+    }
+  }
+
+  const totalEpisodesToMark: number | null = isAlreadyWatched
+    ? 0
+    : hasUnknownSeasonGap || !reachedTarget
+      ? null
+      : pendingBefore.length + 1;
+
+  const nextProgress: SeriesProgress = {
+    currentSeason: target.season,
+    currentEpisode: target.episode,
+    watchedEpisodes:
+      baseWatched +
+      (totalEpisodesToMark ?? Math.max(1, pendingBefore.length + 1)),
+    ...(totalEpisodes !== undefined ? { totalEpisodes } : {}),
+  };
+
+  return {
+    current,
+    nextExpected,
+    isAlreadyWatched,
+    isNextExpected,
+    pendingBefore,
+    hasUnknownSeasonGap,
+    totalEpisodesToMark,
+    nextProgress,
+    nextOnlyProgress,
+  };
+}
+
+export interface RemainingEpisodesInfo {
+  isCaughtUp: boolean;
+  nextExpected: EpisodePointer | null;
+  remainingCount: number | null;
+  sampleCodes: string[];
+}
+
+export function getRemainingUnwatchedEpisodes(
+  progress: SeriesProgress | undefined,
+  nextEpisode?: NextEpisodeInfo,
+): RemainingEpisodesInfo {
+  if (isSeriesCaughtUp(progress, nextEpisode)) {
+    return {
+      isCaughtUp: true,
+      nextExpected: null,
+      remainingCount: 0,
+      sampleCodes: [],
+    };
+  }
+
+  const bounds = getSeriesEpisodeBounds(nextEpisode);
+  if (bounds.maxReleased) {
+    const analysis = analyzeEpisodeConfirmation(
+      progress,
+      bounds.maxReleased,
+      nextEpisode,
+    );
+    const samplePointers: EpisodePointer[] = analysis.hasUnknownSeasonGap
+      ? analysis.pendingBefore.length > 0
+        ? analysis.pendingBefore
+        : analysis.nextExpected
+          ? [analysis.nextExpected]
+          : []
+      : analysis.totalEpisodesToMark === null
+        ? analysis.pendingBefore
+        : [...analysis.pendingBefore, bounds.maxReleased];
+
+    return {
+      isCaughtUp: false,
+      nextExpected: analysis.nextExpected,
+      remainingCount: analysis.totalEpisodesToMark,
+      sampleCodes: samplePointers
+        .slice(0, 6)
+        .map((ep) => formatEpisodeCode(ep.season, ep.episode)),
+    };
+  }
+
+  const step = stepSeriesEpisode(progress, 1, nextEpisode);
+  const nextExpected: EpisodePointer | null = step.blocked
+    ? null
+    : {
+        season: step.progress.currentSeason,
+        episode: step.progress.currentEpisode,
+      };
+
+  return {
+    isCaughtUp: false,
+    nextExpected,
+    remainingCount: null,
+    sampleCodes: nextExpected
+      ? [formatEpisodeCode(nextExpected.season, nextExpected.episode)]
+      : [],
   };
 }

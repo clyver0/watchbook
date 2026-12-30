@@ -2,6 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
   buildWatchSchedule,
   DEFAULT_SCHEDULE_PREFS,
+  EMPTY_SCHEDULE_PREFS,
+  getFirstScheduledSlotByItem,
+  hasActiveScheduleRoutine,
+  hasExpiredOneOffRoutine,
   type WatchItem,
 } from '../src/index.js';
 
@@ -232,5 +236,197 @@ describe('Time-budgeted Watch Schedule planner', () => {
       season: 1,
       episode: 3,
     });
+  });
+
+  it('detects active routines, empty routines, and expired one-off overrides', () => {
+    expect(hasActiveScheduleRoutine(undefined, '2026-12-30')).toBe(false);
+    expect(hasActiveScheduleRoutine(null, '2026-12-30')).toBe(false);
+    expect(hasActiveScheduleRoutine(EMPTY_SCHEDULE_PREFS, '2026-12-30')).toBe(false);
+    expect(hasExpiredOneOffRoutine(EMPTY_SCHEDULE_PREFS, '2026-12-30')).toBe(false);
+
+    // Weekly hours configured -> active, not expired
+    expect(hasActiveScheduleRoutine(DEFAULT_SCHEDULE_PREFS, '2026-12-30')).toBe(true);
+    expect(hasExpiredOneOffRoutine(DEFAULT_SCHEDULE_PREFS, '2026-12-30')).toBe(false);
+
+    // Only today or future dateOverride > 0 -> active, not expired
+    const todayOverride = {
+      ...EMPTY_SCHEDULE_PREFS,
+      dateOverrides: { '2026-12-30': 2 },
+    };
+    expect(hasActiveScheduleRoutine(todayOverride, '2026-12-30')).toBe(true);
+    expect(hasExpiredOneOffRoutine(todayOverride, '2026-12-30')).toBe(false);
+
+    const futureOverride = {
+      ...EMPTY_SCHEDULE_PREFS,
+      dateOverrides: { '2027-01-05': 2.5 },
+    };
+    expect(hasActiveScheduleRoutine(futureOverride, '2026-12-30')).toBe(true);
+    expect(hasExpiredOneOffRoutine(futureOverride, '2026-12-30')).toBe(false);
+
+    // Only past dateOverride > 0 -> inactive AND expired one-off
+    const pastOverride = {
+      ...EMPTY_SCHEDULE_PREFS,
+      dateOverrides: { '2026-12-25': 3 },
+    };
+    expect(hasActiveScheduleRoutine(pastOverride, '2026-12-30')).toBe(false);
+    expect(hasExpiredOneOffRoutine(pastOverride, '2026-12-30')).toBe(true);
+
+    // Past dateOverride with 0 hours -> neither active nor expired one-off
+    const zeroOverride = {
+      ...EMPTY_SCHEDULE_PREFS,
+      dateOverrides: { '2026-12-25': 0, '2027-01-05': 0 },
+    };
+    expect(hasActiveScheduleRoutine(zeroOverride, '2026-12-30')).toBe(false);
+    expect(hasExpiredOneOffRoutine(zeroOverride, '2026-12-30')).toBe(false);
+
+    // Past override + weekly hours still active -> not expired
+    const pastPlusWeekly = {
+      ...DEFAULT_SCHEDULE_PREFS,
+      dateOverrides: { '2026-12-25': 2 },
+    };
+    expect(hasActiveScheduleRoutine(pastPlusWeekly, '2026-12-30')).toBe(true);
+    expect(hasExpiredOneOffRoutine(pastPlusWeekly, '2026-12-30')).toBe(false);
+  });
+
+  it('produces an empty schedule with EMPTY_SCHEDULE_PREFS and maps first scheduled slot per item', () => {
+    const items = [
+      makeItem({
+        id: 'series-1',
+        mediaType: 'series',
+        title: 'Dark',
+        position: 0,
+        seriesProgress: { currentSeason: 1, currentEpisode: 0 },
+      }),
+      makeItem({
+        id: 'movie-1',
+        mediaType: 'movie',
+        title: 'Arrival',
+        position: 1,
+        movieProgress: { watchedMinutes: 0, totalMinutes: 116 },
+      }),
+    ];
+
+    const emptyPlan = buildWatchSchedule({
+      activeItems: items,
+      startDate: '2026-12-28',
+      prefs: EMPTY_SCHEDULE_PREFS,
+    });
+    expect(emptyPlan.days).toHaveLength(0);
+    expect(emptyPlan.totalScheduledSlots).toBe(0);
+    expect(getFirstScheduledSlotByItem(emptyPlan)).toEqual({});
+
+    const activePlan = buildWatchSchedule({
+      activeItems: items,
+      startDate: '2026-12-28',
+      prefs: DEFAULT_SCHEDULE_PREFS,
+    });
+    const firstSlots = getFirstScheduledSlotByItem(activePlan);
+
+    // Both appear on first enabled day (Sat 2027-01-02); series-1 also appears on Sun, but map keeps FIRST occurrence
+    expect(firstSlots['series-1']?.isoDate).toBe('2027-01-02');
+    expect(firstSlots['series-1']?.slot.episodePointer).toEqual({
+      season: 1,
+      episode: 1,
+    });
+    expect(firstSlots['movie-1']?.isoDate).toBe('2027-01-02');
+    expect(firstSlots['movie-1']?.slot.item.id).toBe('movie-1');
+  });
+
+  it('pins movies to a non-routine day without pulling unpinned queue items into that day', () => {
+    const pinnedMovie = makeItem({
+      id: 'm-pin',
+      title: 'Interstellar',
+      position: 1,
+      scheduledDate: '2026-12-30', // Wednesday (0h in DEFAULT_SCHEDULE_PREFS)
+      movieProgress: { watchedMinutes: 0, totalMinutes: 169 },
+    });
+    const regularMovie = makeItem({
+      id: 'm-reg',
+      title: 'Arrival',
+      position: 0,
+      movieProgress: { watchedMinutes: 0, totalMinutes: 116 },
+    });
+
+    const plan = buildWatchSchedule({
+      activeItems: [regularMovie, pinnedMovie],
+      startDate: '2026-12-28',
+      prefs: DEFAULT_SCHEDULE_PREFS,
+    });
+
+    const wed = plan.days.find((d) => d.date === '2026-12-30');
+    expect(wed).toBeTruthy();
+    expect(wed?.isPinnedExtraDay).toBe(true);
+    expect(wed?.overBudget).toBe(false);
+    expect(wed?.slots).toHaveLength(1);
+    expect(wed?.slots[0]?.item.id).toBe('m-pin');
+    expect(wed?.slots[0]?.isPinned).toBe(true);
+
+    const sat = plan.days.find((d) => d.date === '2027-01-02');
+    expect(sat?.slots.map((s) => s.item.id)).toContain('m-reg');
+    expect(sat?.slots.map((s) => s.item.id)).not.toContain('m-pin');
+  });
+
+  it('surfaces overdue pinned items on startDate with pinnedOverdue and supports far-future pins', () => {
+    const overdueMovie = makeItem({
+      id: 'm-old',
+      title: 'Dune',
+      position: 0,
+      scheduledDate: '2026-12-20',
+      movieProgress: { watchedMinutes: 0, totalMinutes: 155 },
+    });
+    const farFutureMovie = makeItem({
+      id: 'm-future',
+      title: 'Blade Runner',
+      position: 1,
+      scheduledDate: '2027-03-15',
+      movieProgress: { watchedMinutes: 0, totalMinutes: 117 },
+    });
+
+    const plan = buildWatchSchedule({
+      activeItems: [overdueMovie, farFutureMovie],
+      startDate: '2026-12-28',
+      horizonDays: 30,
+      prefs: DEFAULT_SCHEDULE_PREFS,
+    });
+
+    const today = plan.days.find((d) => d.date === '2026-12-28');
+    expect(today?.slots[0]?.item.id).toBe('m-old');
+    expect(today?.slots[0]?.isPinned).toBe(true);
+    expect(today?.slots[0]?.pinnedOverdue).toBe(true);
+    expect(today?.slots[0]?.originalScheduledDate).toBe('2026-12-20');
+
+    const futureDay = plan.days.find((d) => d.date === '2027-03-15');
+    expect(futureDay?.slots[0]?.item.id).toBe('m-future');
+    expect(futureDay?.slots[0]?.isPinned).toBe(true);
+  });
+
+  it('holds a pinned series until its scheduledDate and continues on routine days after', () => {
+    const pinnedSeries = makeItem({
+      id: 's-pin',
+      mediaType: 'series',
+      title: 'Severance',
+      position: 0,
+      scheduledDate: '2027-01-03', // Sunday (after Sat 2027-01-02)
+      seriesProgress: { currentSeason: 1, currentEpisode: 0 },
+    });
+
+    const plan = buildWatchSchedule({
+      activeItems: [pinnedSeries],
+      startDate: '2026-12-28',
+      prefs: DEFAULT_SCHEDULE_PREFS,
+    });
+
+    const sat = plan.days.find((d) => d.date === '2027-01-02');
+    expect(sat?.slots.filter((s) => s.item.id === 's-pin') ?? []).toHaveLength(0);
+
+    const sun = plan.days.find((d) => d.date === '2027-01-03');
+    expect(sun?.slots[0]?.item.id).toBe('s-pin');
+    expect(sun?.slots[0]?.isPinned).toBe(true);
+    expect(sun?.slots[0]?.episodePointer).toEqual({ season: 1, episode: 1 });
+
+    const nextSat = plan.days.find((d) => d.date === '2027-01-09');
+    expect(nextSat?.slots[0]?.item.id).toBe('s-pin');
+    expect(nextSat?.slots[0]?.isPinned).toBeUndefined();
+    expect(nextSat?.slots[0]?.episodePointer).toEqual({ season: 1, episode: 2 });
   });
 });

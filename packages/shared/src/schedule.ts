@@ -1,6 +1,8 @@
 import { addDays, format, getDay, getISOWeek, parseISO } from 'date-fns';
 import {
   compareEpisodePointers,
+  formatEpisodeCode,
+  getLocalIsoDate,
   getSeriesEpisodeBounds,
   stepSeriesEpisode,
 } from './episodes.js';
@@ -32,6 +34,49 @@ export const DEFAULT_SCHEDULE_PREFS: SchedulePrefs = {
   defaultEpisodeMinutes: 48,
 };
 
+export const EMPTY_SCHEDULE_PREFS: SchedulePrefs = {
+  weeklyHours: {
+    '0': 0,
+    '1': 0,
+    '2': 0,
+    '3': 0,
+    '4': 0,
+    '5': 0,
+    '6': 0,
+  },
+  maxMoviesPerDay: null,
+  maxMoviesPerWeek: null,
+  episodesPerSession: 1,
+  alternateMediaTypes: true,
+  defaultMovieMinutes: 115,
+  defaultEpisodeMinutes: 48,
+};
+
+export function hasActiveScheduleRoutine(
+  prefs: SchedulePrefs | undefined | null,
+  todayIso?: IsoDateString,
+): boolean {
+  if (!prefs) return false;
+  if (Object.values(prefs.weeklyHours).some((h) => h > 0)) {
+    return true;
+  }
+  const today = todayIso ?? getLocalIsoDate(new Date());
+  return Object.entries(prefs.dateOverrides ?? {}).some(
+    ([iso, h]) => iso >= today && h > 0,
+  );
+}
+
+export function hasExpiredOneOffRoutine(
+  prefs: SchedulePrefs | undefined | null,
+  todayIso?: IsoDateString,
+): boolean {
+  const today = todayIso ?? getLocalIsoDate(new Date());
+  if (hasActiveScheduleRoutine(prefs, today)) return false;
+  return Object.entries(prefs?.dateOverrides ?? {}).some(
+    ([iso, h]) => iso < today && h > 0,
+  );
+}
+
 export interface ScheduledSlot {
   slotKey: string;
   item: WatchItem;
@@ -39,6 +84,9 @@ export interface ScheduledSlot {
   estimatedMinutes: number;
   episodePointer?: EpisodePointer;
   isNewReleaseDate?: boolean;
+  isPinned?: boolean;
+  pinnedOverdue?: boolean;
+  originalScheduledDate?: IsoDateString;
 }
 
 export interface ScheduledDay {
@@ -49,6 +97,7 @@ export interface ScheduledDay {
   remainingMinutes: number;
   overBudget: boolean;
   isOverride?: boolean;
+  isPinnedExtraDay?: boolean;
   slots: ScheduledSlot[];
 }
 
@@ -57,6 +106,28 @@ export interface WatchSchedulePlan {
   totalScheduledMinutes: number;
   totalScheduledSlots: number;
   unscheduledCount: number;
+}
+
+export interface FirstScheduledSlotInfo {
+  isoDate: IsoDateString;
+  slot: ScheduledSlot;
+}
+
+export function getFirstScheduledSlotByItem(
+  plan: WatchSchedulePlan,
+): Record<string, FirstScheduledSlotInfo> {
+  const result: Record<string, FirstScheduledSlotInfo> = {};
+  for (const day of plan.days) {
+    for (const slot of day.slots) {
+      if (!Object.prototype.hasOwnProperty.call(result, slot.item.id)) {
+        result[slot.item.id] = {
+          isoDate: day.date,
+          slot,
+        };
+      }
+    }
+  }
+  return result;
 }
 
 interface SeriesCursor {
@@ -71,7 +142,7 @@ interface SeriesCursor {
 }
 
 function formatEpisodeKey(pointer: EpisodePointer): string {
-  return `S${String(pointer.season).padStart(2, '0')}E${String(pointer.episode).padStart(2, '0')}`;
+  return formatEpisodeCode(pointer.season, pointer.episode);
 }
 
 interface MovieCandidate {
@@ -254,14 +325,117 @@ export function buildWatchSchedule(params: {
   const movieById = new Map(movies.map((m) => [m.item.id, m]));
   const moviesScheduledInWeek = new Map<string, number>();
 
+  // Map pinned dates: effectiveDate -> ordered list of item IDs pinned to that date.
+  // Past/overdue pins (< startDate) are surfaced on startDate with pinnedOverdue: true.
+  const pinnedByDate = new Map<
+    IsoDateString,
+    Array<{ id: string; overdue: boolean; originalDate: IsoDateString }>
+  >();
+  const effectivePinDateById = new Map<string, IsoDateString>();
+
+  for (const item of sortedActive) {
+    const rawPin = item.scheduledDate;
+    if (!rawPin) continue;
+    const overdue = rawPin < params.startDate;
+    const effectiveDate = (overdue ? params.startDate : rawPin) as IsoDateString;
+    effectivePinDateById.set(item.id, effectiveDate);
+    const list = pinnedByDate.get(effectiveDate) ?? [];
+    list.push({ id: item.id, overdue, originalDate: rawPin });
+    pinnedByDate.set(effectiveDate, list);
+  }
+
   const days: ScheduledDay[] = [];
   const baseDate = parseISO(params.startDate);
   let totalScheduledMinutes = 0;
   let totalScheduledSlots = 0;
 
+  const schedulePinnedForDate = (
+    dateIso: IsoDateString,
+    weekKey: string,
+    slots: ScheduledSlot[],
+    seriesEpsToday: Map<string, number>,
+  ): { usedMinutes: number; moviesToday: number } => {
+    const pinnedEntries = pinnedByDate.get(dateIso);
+    if (!pinnedEntries || pinnedEntries.length === 0) {
+      return { usedMinutes: 0, moviesToday: 0 };
+    }
+    let usedMinutes = 0;
+    let moviesToday = 0;
+
+    for (const entry of pinnedEntries) {
+      const movie = movieById.get(entry.id);
+      if (movie && !movie.scheduled) {
+        movie.scheduled = true;
+        moviesToday++;
+        moviesScheduledInWeek.set(
+          weekKey,
+          (moviesScheduledInWeek.get(weekKey) ?? 0) + 1,
+        );
+        usedMinutes += movie.remainingMinutes;
+        slots.push({
+          slotKey: `${dateIso}:movie:${movie.item.id}`,
+          item: movie.item,
+          mediaType: 'movie',
+          estimatedMinutes: movie.remainingMinutes,
+          isPinned: true,
+          ...(entry.overdue
+            ? { pinnedOverdue: true, originalScheduledDate: entry.originalDate }
+            : {}),
+        });
+        continue;
+      }
+
+      const cursor = seriesMap.get(entry.id);
+      if (cursor) {
+        let scheduledCount = 0;
+        while (scheduledCount < prefs.episodesPerSession) {
+          const nextEp = getNextEpisodeForDate(cursor, dateIso);
+          if (!nextEp) break;
+          cursor.progress = nextEp.nextProgress;
+          cursor.remainingReleasedBudget = Math.max(
+            0,
+            cursor.remainingReleasedBudget - nextEp.stepsConsumed,
+          );
+          if (
+            cursor.upcomingEpisode &&
+            compareEpisodePointers(nextEp.pointer, cursor.upcomingEpisode) >= 0
+          ) {
+            cursor.exhausted = true;
+          }
+          scheduledCount++;
+          seriesEpsToday.set(
+            entry.id,
+            (seriesEpsToday.get(entry.id) ?? 0) + 1,
+          );
+          usedMinutes += cursor.episodeMinutes;
+          slots.push({
+            slotKey: `${dateIso}:series:${cursor.item.id}:S${nextEp.pointer.season}E${nextEp.pointer.episode}`,
+            item: cursor.item,
+            mediaType: 'series',
+            estimatedMinutes: cursor.episodeMinutes,
+            episodePointer: nextEp.pointer,
+            isNewReleaseDate: nextEp.isNewReleaseDate,
+            isPinned: true,
+            ...(entry.overdue
+              ? {
+                  pinnedOverdue: true,
+                  originalScheduledDate: entry.originalDate,
+                }
+              : {}),
+          });
+        }
+      }
+    }
+
+    return { usedMinutes, moviesToday };
+  };
+
+  let lastHorizonDateIso = params.startDate;
+
   for (let offset = 0; offset < horizonDays; offset++) {
     const currentDate = addDays(baseDate, offset);
     const dateIso = format(currentDate, 'yyyy-MM-dd') as IsoDateString;
+    lastHorizonDateIso = dateIso;
     const weekday = getDay(currentDate);
     const weeklyHours = prefs.weeklyHours[String(weekday) as WeekdayKey] ?? 0;
     const hasOverride =
@@ -269,19 +443,34 @@ export function buildWatchSchedule(params: {
       Object.prototype.hasOwnProperty.call(prefs.dateOverrides, dateIso);
     const hours = hasOverride ? prefs.dateOverrides![dateIso]! : weeklyHours;
     const capacityMinutes = Math.round(hours * 60);
+    const hasPinnedToday = (pinnedByDate.get(dateIso)?.length ?? 0) > 0;
 
-    if (capacityMinutes <= 0) continue;
+    if (capacityMinutes <= 0 && !hasPinnedToday) continue;
 
     const weekKey = `${currentDate.getFullYear()}-W${getISOWeek(currentDate)}`;
-    let usedMinutes = 0;
-    let moviesToday = 0;
     const seriesEpsToday = new Map<string, number>();
     const slots: ScheduledSlot[] = [];
 
-    let lastScheduledType: 'movie' | 'series' | null = null;
+    const pinnedResult = schedulePinnedForDate(
+      dateIso,
+      weekKey,
+      slots,
+      seriesEpsToday,
+    );
+    let usedMinutes = pinnedResult.usedMinutes;
+    let moviesToday = pinnedResult.moviesToday;
+    const isPinnedExtraDay = capacityMinutes <= 0 && slots.length > 0;
+
+    if (capacityMinutes <= 0 && slots.length === 0) {
+      // Pinned item(s) could not be scheduled today (e.g., series waiting for upcoming airDate)
+      continue;
+    }
+
+    let lastScheduledType: 'movie' | 'series' | null =
+      slots.length > 0 ? slots[slots.length - 1]!.mediaType : null;
     let safety = 0;
 
-    while (safety < 24) {
+    while (capacityMinutes > 0 && safety < 24) {
       safety++;
       const remaining = capacityMinutes - usedMinutes;
       if (remaining < 15 && slots.length > 0) break;
@@ -293,7 +482,9 @@ export function buildWatchSchedule(params: {
 
       // Candidate selection:
       // 1. Respect queue order.
-      // 2. If alternateMediaTypes is enabled and we just scheduled a series session or movie,
+      // 2. Skip items pinned to another date (movies stay reserved for their pinned date;
+      //    series wait until their pinned start date has passed).
+      // 3. If alternateMediaTypes is enabled and we just scheduled a series session or movie,
       //    prefer the opposite type if one fits in the remaining time.
       const pickCandidate = (
         preferType: 'movie' | 'series' | null,
@@ -309,9 +500,11 @@ export function buildWatchSchedule(params: {
         };
       } | null => {
         for (const id of orderedIds) {
+          const effectivePin = effectivePinDateById.get(id);
           const movie = movieById.get(id);
           if (movie) {
             if (movie.scheduled || !canScheduleMovie) continue;
+            if (effectivePin) continue;
             if (preferType && preferType !== 'movie') continue;
             const fits =
               movie.remainingMinutes <= remaining ||
@@ -322,6 +515,7 @@ export function buildWatchSchedule(params: {
 
           const cursor = seriesMap.get(id);
           if (cursor) {
+            if (effectivePin && dateIso <= effectivePin) continue;
             if (preferType && preferType !== 'series') continue;
             const epsCount = seriesEpsToday.get(id) ?? 0;
             if (epsCount >= prefs.episodesPerSession) continue;
@@ -400,8 +594,9 @@ export function buildWatchSchedule(params: {
         capacityMinutes,
         usedMinutes,
         remainingMinutes: Math.max(0, capacityMinutes - usedMinutes),
-        overBudget: usedMinutes > capacityMinutes,
+        overBudget: isPinnedExtraDay ? false : usedMinutes > capacityMinutes,
         ...(hasOverride ? { isOverride: true } : {}),
+        ...(isPinnedExtraDay ? { isPinnedExtraDay: true } : {}),
         slots,
       });
     }
@@ -410,9 +605,54 @@ export function buildWatchSchedule(params: {
     const anySeriesLeft = [...seriesMap.values()].some(
       (c) => !c.exhausted && c.remainingReleasedBudget > 0,
     );
-    if (!anyMoviesLeft && !anySeriesLeft && days.length >= 2) {
+    const anyFuturePinsInHorizon = [...pinnedByDate.keys()].some(
+      (d) => d > dateIso && d <= format(addDays(baseDate, horizonDays - 1), 'yyyy-MM-dd'),
+    );
+    if (!anyMoviesLeft && !anySeriesLeft && !anyFuturePinsInHorizon && days.length >= 2) {
       break;
     }
+  }
+
+  // Append any far-future pinned dates beyond horizonDays in chronological order
+  const farFutureDates = [...pinnedByDate.keys()]
+    .filter((d) => d > lastHorizonDateIso)
+    .sort();
+
+  for (const dateIso of farFutureDates) {
+    const currentDate = parseISO(dateIso);
+    const weekday = getDay(currentDate);
+    const weekKey = `${currentDate.getFullYear()}-W${getISOWeek(currentDate)}`;
+    const weeklyHours = prefs.weeklyHours[String(weekday) as WeekdayKey] ?? 0;
+    const hasOverride =
+      prefs.dateOverrides !== undefined &&
+      Object.prototype.hasOwnProperty.call(prefs.dateOverrides, dateIso);
+    const hours = hasOverride ? prefs.dateOverrides![dateIso]! : weeklyHours;
+    const capacityMinutes = Math.round(hours * 60);
+    const seriesEpsToday = new Map<string, number>();
+    const slots: ScheduledSlot[] = [];
+
+    const pinnedResult = schedulePinnedForDate(
+      dateIso,
+      weekKey,
+      slots,
+      seriesEpsToday,
+    );
+    if (slots.length === 0) continue;
+
+    const isPinnedExtraDay = capacityMinutes <= 0;
+    totalScheduledMinutes += pinnedResult.usedMinutes;
+    totalScheduledSlots += slots.length;
+    days.push({
+      date: dateIso,
+      weekday,
+      capacityMinutes,
+      usedMinutes: pinnedResult.usedMinutes,
+      remainingMinutes: Math.max(0, capacityMinutes - pinnedResult.usedMinutes),
+      overBudget: isPinnedExtraDay ? false : pinnedResult.usedMinutes > capacityMinutes,
+      ...(hasOverride ? { isOverride: true } : {}),
+      ...(isPinnedExtraDay ? { isPinnedExtraDay: true } : {}),
+      slots,
+    });
   }
 
   const unscheduledCount = movies.filter((m) => !m.scheduled).length;
