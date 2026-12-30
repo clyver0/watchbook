@@ -1,5 +1,36 @@
 [
   {
+    "version": "1.5.0",
+    "date": "2026-12-30",
+    "commit": "f5067c0",
+    "title": {
+      "pt-BR": "Grupos com até 50 Pessoas, Ícones Personalizados e Header Desktop",
+      "en": "Up to 50 Members per Group, Custom List Icons & Desktop Header"
+    },
+    "changes": [
+      {
+        "type": "feat",
+        "pt-BR": "Grupos com até 50 pessoas e convites reutilizáveis: o mesmo código de convite agora pode ser usado por vários amigos até atingir o limite de 50 membros por lista, com contador atualizado (ex.: Membros 3/50) e resumo compacto no seletor.",
+        "en": "Groups of up to 50 members with reusable invites: the same invite code can now be shared with multiple friends up to 50 members per list, with an updated member counter (e.g. Members 3/50) and compact summary in the switcher."
+      },
+      {
+        "type": "feat",
+        "pt-BR": "Upload de imagem como ícone da lista: personalize qualquer lista (ao criar ou editar) enviando uma foto em PNG, JPG, WebP ou GIF — a imagem é recortada em quadrado e otimizada automaticamente, com opção de trocar ou remover a qualquer momento.",
+        "en": "Custom image icons for lists: personalize any list (when creating or editing) by uploading a PNG, JPG, WebP, or GIF image — automatically square-cropped and compressed, with options to change or remove it anytime."
+      },
+      {
+        "type": "improvement",
+        "pt-BR": "Cabeçalho mais amplo no desktop: o container do nome da lista agora tem muito mais espaço no topo da tela para exibir nomes completos sem cortar cedo demais.",
+        "en": "Wider desktop header: the list name container in the top bar now has significantly more room on desktop so full list names stay readable without early truncation."
+      },
+      {
+        "type": "fix",
+        "pt-BR": "Atualizações do app (PWA) mais confiáveis: navegação em modo NetworkFirst e atualização controlada por prompt evitam respostas em cache antigas e garantem recarregamento limpo ao publicar novas versões.",
+        "en": "More reliable PWA app updates: NetworkFirst navigation and prompt-controlled service worker updates prevent stale cached HTML and ensure clean reloads when new versions roll out."
+      }
+    ]
+  },
+  {
     "version": "1.4.0",
     "date": "2026-12-30",
     "title": {
