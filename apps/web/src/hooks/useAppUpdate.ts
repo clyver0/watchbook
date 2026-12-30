@@ -94,7 +94,7 @@ export function useAppUpdate() {
     return result;
   }, []);
 
-  const applyUpdateNow = useCallback(async (forceClear = true) => {
+  const applyUpdateNow = useCallback(async (forceClear = false) => {
     setIsApplying(true);
     try {
       await applyAppUpdate({

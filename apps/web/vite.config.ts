@@ -80,7 +80,7 @@ export default defineConfig(({ mode }) => {
       ...(!isCapacitor
         ? [
             VitePWA({
-              registerType: 'autoUpdate',
+              registerType: 'prompt',
               injectRegister: false,
               includeAssets: [
                 'icon.svg',
@@ -119,19 +119,36 @@ export default defineConfig(({ mode }) => {
                 ],
               },
               workbox: {
-                skipWaiting: true,
+                skipWaiting: false,
                 clientsClaim: true,
                 cleanupOutdatedCaches: true,
-                globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'],
-                globIgnores: ['**/version.json', '**/_headers'],
-                navigateFallback: '/index.html',
-                navigateFallbackDenylist: [/^\/api\//, /^\/version\.json$/],
+                globPatterns: ['**/*.{js,css,svg,png,ico,woff2}'],
+                globIgnores: ['**/version.json', '**/_headers', '**/index.html'],
+                // Cloudflare Workers Static Assets redirects /index.html -> / (307).
+                // Disabling navigateFallback and using NetworkFirst for navigations
+                // avoids Workbox returning a redirected Response on cache miss,
+                // keeps HTML fresh on every load, and preserves offline launch.
+                navigateFallback: null,
                 runtimeCaching: [
                   {
                     urlPattern: ({ url }) =>
                       url.pathname.startsWith('/api/') ||
                       url.pathname === '/version.json',
                     handler: 'NetworkOnly',
+                  },
+                  {
+                    urlPattern: ({ request, url }) =>
+                      request.mode === 'navigate' &&
+                      !url.pathname.startsWith('/api/') &&
+                      url.pathname !== '/version.json',
+                    handler: 'NetworkFirst',
+                    options: {
+                      cacheName: 'watchbook-pages',
+                      networkTimeoutSeconds: 4,
+                      cacheableResponse: {
+                        statuses: [200],
+                      },
+                    },
                   },
                 ],
               },

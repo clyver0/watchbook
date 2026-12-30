@@ -28,9 +28,9 @@ const UPDATE_QUERY_PARAM = '_app_update';
 const LOOP_GUARD_KEY = 'watchbook_last_applied_build';
 const LOOP_GUARD_WINDOW_MS = 60_000;
 const PASSIVE_CHECK_COOLDOWN_MS = 30_000;
+const CONTROLLER_CHANGE_TIMEOUT_MS = 1_500;
 
 let activeRegistration: ServiceWorkerRegistration | null = null;
-let swListenersAttached = false;
 let preloadListenerAttached = false;
 let lastPassiveCheckAt = 0;
 let reloadInProgress = false;
@@ -75,7 +75,6 @@ function setUpdateState(next: AppUpdateState): void {
 
 export function resetAppUpdaterForTests(): void {
   activeRegistration = null;
-  swListenersAttached = false;
   preloadListenerAttached = false;
   lastPassiveCheckAt = 0;
   reloadInProgress = false;
@@ -151,12 +150,55 @@ function markReloadAttempt(targetKey: string): void {
 
 function activateWaitingWorker(
   registration: ServiceWorkerRegistration | null,
-): void {
-  if (!registration?.waiting) return;
+): boolean {
+  if (!registration?.waiting) return false;
   try {
     registration.waiting.postMessage({ type: 'SKIP_WAITING' });
+    return true;
   } catch {
-    // Non-fatal
+    return false;
+  }
+}
+
+function waitForControllerChange(timeoutMs: number): Promise<void> {
+  if (
+    typeof window === 'undefined' ||
+    !('serviceWorker' in navigator) ||
+    typeof navigator.serviceWorker.addEventListener !== 'function'
+  ) {
+    return Promise.resolve();
+  }
+
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      if (typeof navigator.serviceWorker.removeEventListener === 'function') {
+        navigator.serviceWorker.removeEventListener('controllerchange', finish);
+      }
+      resolve();
+    };
+    const timer = window.setTimeout(finish, timeoutMs);
+    navigator.serviceWorker.addEventListener('controllerchange', finish);
+  });
+}
+
+export async function unregisterServiceWorkers(): Promise<void> {
+  if (
+    typeof window === 'undefined' ||
+    !('serviceWorker' in navigator) ||
+    typeof navigator.serviceWorker.getRegistrations !== 'function'
+  ) {
+    return;
+  }
+  try {
+    const registrations = await navigator.serviceWorker.getRegistrations();
+    await Promise.all(registrations.map((reg) => reg.unregister()));
+    activeRegistration = null;
+  } catch {
+    // Non-fatal if Service Worker API is restricted
   }
 }
 
@@ -174,6 +216,7 @@ export async function applyAppUpdate(options?: {
   clearCaches?: boolean;
   targetBuildId?: string | null;
   force?: boolean;
+  controllerChangeTimeoutMs?: number;
   reloadFn?: (nextUrl: string) => void;
 }): Promise<boolean> {
   if (typeof window === 'undefined' || reloadInProgress) {
@@ -192,22 +235,27 @@ export async function applyAppUpdate(options?: {
   reloadInProgress = true;
   markReloadAttempt(targetKey);
 
-  activateWaitingWorker(activeRegistration);
-
-  if (options?.clearCaches !== false) {
+  if (options?.clearCaches === true) {
+    // Always unregister Service Workers BEFORE wiping CacheStorage.
+    // Deleting Workbox's precache while the SW is still controlling the page
+    // can cause navigation cache misses and broken fallback responses.
+    await unregisterServiceWorkers();
     await clearBrowserCaches();
+  } else if (activeRegistration?.waiting) {
+    const timeoutMs =
+      options?.controllerChangeTimeoutMs ?? CONTROLLER_CHANGE_TIMEOUT_MS;
+    const controllerChanged = waitForControllerChange(timeoutMs);
+    if (activateWaitingWorker(activeRegistration)) {
+      await controllerChanged;
+    }
   }
 
-  const nextUrl = new URL(window.location.href);
-  nextUrl.searchParams.set(
-    UPDATE_QUERY_PARAM,
-    options?.targetBuildId ?? String(Date.now()),
-  );
+  cleanupUpdateQueryParam();
 
   if (options?.reloadFn) {
-    options.reloadFn(nextUrl.toString());
+    options.reloadFn(window.location.href);
   } else {
-    window.location.replace(nextUrl.toString());
+    window.location.reload();
   }
 
   return true;
@@ -224,13 +272,6 @@ function handleUpdateDetected(
     remoteBuiltAt: remoteBuiltAt ?? currentState.remoteBuiltAt,
     source,
   });
-
-  if (!isUserActivelyEditing()) {
-    void applyAppUpdate({
-      clearCaches: true,
-      targetBuildId: remoteBuildId ?? null,
-    });
-  }
 }
 
 export async function checkForAppUpdate(options?: {
@@ -247,11 +288,16 @@ export async function checkForAppUpdate(options?: {
   }
   lastPassiveCheckAt = now;
 
-  // 1. Ask Service Worker (if active) to check for a newer sw.js immediately
+  let swWaiting = false;
+
+  // 1. Ask Service Worker (if active) to check for a newer sw.js
   if (activeRegistration) {
     try {
       await activeRegistration.update();
-      activateWaitingWorker(activeRegistration);
+      if (activeRegistration.waiting) {
+        swWaiting = true;
+        handleUpdateDetected('service-worker');
+      }
     } catch {
       // Offline or transient SW check failure — continue to version.json check
     }
@@ -259,13 +305,28 @@ export async function checkForAppUpdate(options?: {
 
   const currentBuildId = getCurrentBuildId();
   if (currentBuildId === 'dev' && !options?.force) {
+    if (swWaiting) {
+      return {
+        status: 'update-available',
+        currentBuildId,
+        remoteBuildId: currentState.remoteBuildId ?? 'service-worker',
+        source: 'service-worker',
+      };
+    }
     return { status: 'up-to-date', currentBuildId };
   }
 
   // 2. Fetch uncached version.json (works on PWA, Desktop, and Capacitor Android WebView)
   const fetchFn = options?.fetchImpl ?? globalThis.fetch;
   if (typeof fetchFn !== 'function') {
-    return { status: 'skipped' };
+    return swWaiting
+      ? {
+          status: 'update-available',
+          currentBuildId,
+          remoteBuildId: currentState.remoteBuildId ?? 'service-worker',
+          source: 'service-worker',
+        }
+      : { status: 'skipped' };
   }
 
   try {
@@ -277,12 +338,26 @@ export async function checkForAppUpdate(options?: {
     });
 
     if (!res.ok) {
-      return { status: 'error' };
+      return swWaiting
+        ? {
+            status: 'update-available',
+            currentBuildId,
+            remoteBuildId: currentState.remoteBuildId ?? 'service-worker',
+            source: 'service-worker',
+          }
+        : { status: 'error' };
     }
 
     const contentType = res.headers.get('content-type') ?? '';
     if (!contentType.includes('application/json')) {
-      return { status: 'error' };
+      return swWaiting
+        ? {
+            status: 'update-available',
+            currentBuildId,
+            remoteBuildId: currentState.remoteBuildId ?? 'service-worker',
+            source: 'service-worker',
+          }
+        : { status: 'error' };
     }
 
     const manifest = (await res.json()) as Partial<AppVersionManifest>;
@@ -292,7 +367,14 @@ export async function checkForAppUpdate(options?: {
       typeof manifest.builtAt === 'string' ? manifest.builtAt.trim() : undefined;
 
     if (!remoteBuildId) {
-      return { status: 'error' };
+      return swWaiting
+        ? {
+            status: 'update-available',
+            currentBuildId,
+            remoteBuildId: currentState.remoteBuildId ?? 'service-worker',
+            source: 'service-worker',
+          }
+        : { status: 'error' };
     }
 
     if (currentBuildId !== 'dev' && remoteBuildId !== currentBuildId) {
@@ -306,9 +388,26 @@ export async function checkForAppUpdate(options?: {
       };
     }
 
+    if (swWaiting) {
+      return {
+        status: 'update-available',
+        currentBuildId,
+        remoteBuildId: currentState.remoteBuildId ?? remoteBuildId,
+        remoteBuiltAt,
+        source: 'service-worker',
+      };
+    }
+
     return { status: 'up-to-date', currentBuildId };
   } catch {
-    return { status: 'error' };
+    return swWaiting
+      ? {
+          status: 'update-available',
+          currentBuildId,
+          remoteBuildId: currentState.remoteBuildId ?? 'service-worker',
+          source: 'service-worker',
+        }
+      : { status: 'error' };
   }
 }
 
@@ -319,7 +418,10 @@ export function registerPwaServiceWorker(): void {
     preloadListenerAttached = true;
     window.addEventListener('vite:preloadError', (event) => {
       event.preventDefault();
-      void applyAppUpdate({ clearCaches: true });
+      void applyAppUpdate({
+        clearCaches: true,
+        targetBuildId: `preload-${getCurrentBuildId()}`,
+      });
     });
   }
 
@@ -333,29 +435,16 @@ export function registerPwaServiceWorker(): void {
     return;
   }
 
-  let hasController = Boolean(navigator.serviceWorker.controller);
-
-  if (
-    !swListenersAttached &&
-    typeof navigator.serviceWorker.addEventListener === 'function'
-  ) {
-    swListenersAttached = true;
-    navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (!hasController) {
-        hasController = true;
-        return;
-      }
-      handleUpdateDetected('service-worker');
-    });
-  }
-
   const register = () => {
     navigator.serviceWorker
       .register('/sw.js', { updateViaCache: 'none' })
       .then((registration) => {
         if (!registration) return;
         activeRegistration = registration;
-        activateWaitingWorker(registration);
+
+        if (registration.waiting) {
+          handleUpdateDetected('service-worker');
+        }
 
         if (typeof registration.addEventListener === 'function') {
           registration.addEventListener('updatefound', () => {
@@ -366,7 +455,7 @@ export function registerPwaServiceWorker(): void {
                 installing.state === 'installed' &&
                 navigator.serviceWorker.controller
               ) {
-                activateWaitingWorker(registration);
+                handleUpdateDetected('service-worker');
               }
             });
           });
@@ -377,5 +466,9 @@ export function registerPwaServiceWorker(): void {
       });
   };
 
-  window.addEventListener('load', register);
+  if (document.readyState === 'complete') {
+    register();
+  } else {
+    window.addEventListener('load', register, { once: true });
+  }
 }

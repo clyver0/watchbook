@@ -27,7 +27,7 @@ interface SettingsModalProps {
   isApplyingAppUpdate: boolean;
   hasUnseenChangelog?: boolean;
   onCheckAppUpdate: () => Promise<unknown>;
-  onApplyAppUpdate: () => Promise<void>;
+  onApplyAppUpdate: (forceClear?: boolean) => Promise<void>;
   onOpenChangelog: () => void;
   onClose: () => void;
   onOpenDiary: () => void;
@@ -263,7 +263,7 @@ export function SettingsModal({
                 <button
                   type="button"
                   disabled={isApplyingAppUpdate}
-                  onClick={() => void onApplyAppUpdate()}
+                  onClick={() => void onApplyAppUpdate(false)}
                   className="w-full sm:w-auto min-h-10 shrink-0 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl br-btn-success disabled:opacity-50 font-semibold text-xs cursor-pointer"
                 >
                   <RefreshCw
@@ -333,7 +333,7 @@ export function SettingsModal({
                 <button
                   type="button"
                   disabled={isApplyingAppUpdate}
-                  onClick={() => void onApplyAppUpdate()}
+                  onClick={() => void onApplyAppUpdate(true)}
                   className="text-br-ink-2 hover:text-br-ink underline underline-offset-2 cursor-pointer"
                 >
                   {t('settings.appUpdateForceReload')}
