@@ -4,24 +4,34 @@
     "date": "2026-12-30",
     "commit": "d42d90d",
     "title": {
-      "pt-BR": "Atualização v1.3.0",
-      "en": "Update v1.3.0"
+      "pt-BR": "Múltiplas Listas, Agendamento Rápido e Proteção de Episódios",
+      "en": "Multiple Lists, Quick Scheduling & Smart Episode Protection"
     },
     "changes": [
       {
         "type": "feat",
-        "pt-BR": "Update queue, calendar, discovery, and modal components.",
-        "en": "Update queue, calendar, discovery, and modal components."
+        "pt-BR": "Suporte a múltiplas listas (Pessoal, Casal, Amigos ou Temáticas): alterne rapidamente pelo seletor no topo, crie novas listas, gerencie permissões e compartilhe com código de convite.",
+        "en": "Multiple watchlists support (Personal, Couple, Friends, or Custom): switch lists anytime from the top bar, create new lists, manage sharing, and invite others with single-use codes."
       },
       {
         "type": "feat",
-        "pt-BR": "Update core app, context, hooks, styles, and i18n for multi-list and new UX.",
-        "en": "Update core app, context, hooks, styles, and i18n for multi-list and new UX."
+        "pt-BR": "Agendamento rápido e datas fixadas: escolha assistir Hoje, Amanhã ou em uma data específica direto ao adicionar ou editar um título, com opção de enviar para o topo da fila.",
+        "en": "Quick scheduling & pinned watch dates: schedule titles for Today, Tomorrow, or a specific day right when adding or editing, with a one-tap Top of Queue option."
       },
       {
         "type": "feat",
-        "pt-BR": "Add multi-list switcher, lists management, and quick scheduling components.",
-        "en": "Add multi-list switcher, lists management, and quick scheduling components."
+        "pt-BR": "Confirmação inteligente de episódios: novos avisos impedem pular episódios não confirmados sem querer, com opção de pular apenas o dia na agenda e desfazer (Undo) ações recentes.",
+        "en": "Smart episode confirmation: safeguards prevent accidentally skipping unconfirmed episodes, with options to skip just the scheduled day and Undo recent watch actions."
+      },
+      {
+        "type": "feat",
+        "pt-BR": "Modo Só Fila e rotina semanal opcional: use o Watchbook apenas como fila simples ou ative/pause a rotina semanal e dias pontuais no calendário quando preferir.",
+        "en": "Queue-only mode & optional weekly routine: use Watchbook as a clean queue on its own, or enable/pause weekly routines and one-off calendar days anytime."
+      },
+      {
+        "type": "improvement",
+        "pt-BR": "Visual e navegação renovados em todo o app — novo ícone, fila e agenda mais integradas, adição/edição mais rápida de filmes e séries e sincronização aprimorada.",
+        "en": "Refreshed design and navigation across the app — updated icon, tighter queue and schedule integration, faster add/edit flows, and smoother real-time sync."
       }
     ]
   },
