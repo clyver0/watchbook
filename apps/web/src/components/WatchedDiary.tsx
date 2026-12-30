@@ -58,14 +58,14 @@ export function WatchedDiary({
 
   if (items.length === 0) {
     return (
-      <section className="rounded-2xl bg-[#161922] border border-zinc-800/80 p-10 text-center space-y-3">
-        <div className="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-zinc-800 text-zinc-400">
+      <section className="rounded-2xl br-panel p-10 text-center space-y-3">
+        <div className="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-br-raised border border-br-line text-br-ink-2">
           <BookOpenCheck className="w-6 h-6" />
         </div>
-        <h2 className="text-base font-semibold text-zinc-100">
+        <h2 className="text-base font-semibold text-br-ink">
           {t('diary.emptyTitle')}
         </h2>
-        <p className="text-sm text-zinc-400 max-w-md mx-auto">
+        <p className="text-sm text-br-ink-2 max-w-md mx-auto">
           {t('diary.emptyDesc')}
         </p>
       </section>
@@ -94,12 +94,12 @@ export function WatchedDiary({
     <section aria-label="Watched Diary" className="space-y-5">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <BookOpenCheck className="w-4 h-4 text-emerald-400" />
-          <h2 className="text-base font-semibold text-zinc-100">
+          <BookOpenCheck className="w-4 h-4 text-br-success-text" />
+          <h2 className="text-base font-semibold text-br-ink">
             {t('diary.title', { count: items.length })}
           </h2>
         </div>
-        <span className="text-xs text-zinc-500">{t('diary.newestFirst')}</span>
+        <span className="text-xs text-br-ink-3">{t('diary.newestFirst')}</span>
       </div>
 
       <div className="space-y-5">
@@ -118,16 +118,16 @@ export function WatchedDiary({
           return (
             <div key={group.dateKey} className="space-y-2.5">
               <div className="flex items-center gap-2 px-1">
-                <Calendar className="w-3.5 h-3.5 text-amber-400" />
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
+                <Calendar className="w-3.5 h-3.5 text-br-cyan-text" />
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-br-ink-2">
                   {header.label}
                 </h3>
                 {badgeLabel && (
                   <span
                     className={`px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase ${
                       header.badgeType === 'today'
-                        ? 'bg-amber-500 text-zinc-950'
-                        : 'bg-zinc-800 text-zinc-300'
+                        ? 'bg-br-red text-white'
+                        : 'bg-br-raised text-br-ink-2 border border-br-line'
                     }`}
                   >
                     {badgeLabel}
@@ -139,7 +139,7 @@ export function WatchedDiary({
                 {group.entries.map((item) => (
                   <li
                     key={item.id}
-                    className="rounded-2xl bg-[#161922] border border-zinc-800/80 p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-start gap-3"
+                    className="rounded-2xl br-card p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-start gap-3"
                   >
                     <div className="flex items-start gap-3 flex-1 min-w-0">
                       <MediaPoster
@@ -153,23 +153,23 @@ export function WatchedDiary({
 
                       <div className="flex-1 min-w-0 space-y-1.5">
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                          <h4 className="text-[15px] sm:text-base font-semibold text-zinc-100 leading-snug">
+                          <h4 className="text-[15px] sm:text-base font-semibold text-br-ink leading-snug">
                             {item.title}
                           </h4>
                           {item.year && (
-                            <span className="text-xs text-zinc-500">
+                            <span className="text-xs text-br-ink-3">
                               ({item.year})
                             </span>
                           )}
                           {item.rating !== undefined && item.rating !== null && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30 text-xs font-medium">
-                              <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-br-gold-soft text-br-gold-text border border-br-gold-line text-xs font-medium">
+                              <Star className="w-3 h-3 fill-br-gold text-br-gold" />
                               {item.rating}/10
                             </span>
                           )}
                         </div>
 
-                        <p className="text-xs text-zinc-400">
+                        <p className="text-xs text-br-ink-2">
                           {item.mediaType === 'series'
                             ? t('common.series')
                             : t('common.movie')}
@@ -179,20 +179,20 @@ export function WatchedDiary({
                         </p>
 
                         {item.notes && (
-                          <p className="text-xs text-zinc-300 bg-[#0d0f14] border border-zinc-800/80 rounded-lg px-3 py-2 leading-relaxed">
+                          <p className="text-xs text-br-ink br-recessed rounded-lg px-3 py-2 leading-relaxed">
                             {item.notes}
                           </p>
                         )}
                       </div>
                     </div>
 
-                    <div className="shrink-0 flex items-center justify-end gap-1.5 sm:gap-1 pt-2.5 border-t border-zinc-800/70 sm:border-0 sm:pt-0">
+                    <div className="shrink-0 flex items-center justify-end gap-1.5 sm:gap-1 pt-2.5 border-t border-br-line-subtle sm:border-0 sm:pt-0">
                       <button
                         type="button"
                         disabled={isBusy}
                         onClick={() => onReopen(item)}
                         title="Reopen to Queue"
-                        className="min-h-9 sm:min-h-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl sm:rounded-lg bg-zinc-800 hover:bg-zinc-700 active:scale-95 text-xs font-medium text-amber-300 border border-zinc-700 disabled:opacity-40 transition-all cursor-pointer"
+                        className="min-h-9 sm:min-h-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl sm:rounded-lg bg-br-cyan-soft hover:bg-br-cyan-soft-hover active:scale-95 text-xs font-medium text-br-cyan-text border border-br-cyan-line disabled:opacity-40 transition-all cursor-pointer"
                       >
                         <RotateCcw className="w-3.5 h-3.5" />
                         <span>{t('diary.reopen')}</span>
@@ -202,7 +202,7 @@ export function WatchedDiary({
                         type="button"
                         aria-label={`Edit ${item.title}`}
                         onClick={() => onEdit(item)}
-                        className="w-9 h-9 sm:w-auto sm:h-auto sm:p-1.5 flex items-center justify-center rounded-xl sm:rounded-lg bg-[#0d0f14] sm:bg-transparent border border-zinc-800/80 sm:border-0 text-zinc-300 sm:text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 active:scale-95 transition-all cursor-pointer"
+                        className="w-9 h-9 sm:w-auto sm:h-auto sm:p-1.5 flex items-center justify-center rounded-xl sm:rounded-lg bg-br-base sm:bg-transparent border border-br-line sm:border-0 text-br-ink-2 hover:text-br-ink hover:bg-br-overlay active:scale-95 transition-all cursor-pointer"
                       >
                         <Pencil className="w-4 h-4" />
                       </button>
@@ -212,7 +212,7 @@ export function WatchedDiary({
                         disabled={isBusy}
                         aria-label={`Delete ${item.title}`}
                         onClick={() => onDelete(item)}
-                        className="w-9 h-9 sm:w-auto sm:h-auto sm:p-1.5 flex items-center justify-center rounded-xl sm:rounded-lg bg-[#0d0f14] sm:bg-transparent border border-zinc-800/80 sm:border-0 text-zinc-400 sm:text-zinc-500 hover:text-rose-400 hover:bg-rose-500/10 sm:hover:bg-zinc-800 active:scale-95 disabled:opacity-40 transition-all cursor-pointer"
+                        className="w-9 h-9 sm:w-auto sm:h-auto sm:p-1.5 flex items-center justify-center rounded-xl sm:rounded-lg bg-br-base sm:bg-transparent border border-br-line sm:border-0 text-br-ink-3 hover:text-br-danger-text hover:bg-br-danger-soft active:scale-95 disabled:opacity-40 transition-all cursor-pointer"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>

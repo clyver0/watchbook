@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import {
   ArrowRightLeft,
   Calendar,
@@ -12,7 +13,9 @@ import {
   Tv,
 } from 'lucide-react';
 import {
+  analyzeEpisodeConfirmation,
   compareEpisodePointers,
+  getRemainingUnwatchedEpisodes,
   getSeriesEpisodeBounds,
   isSeriesCaughtUp,
   stepSeriesEpisode,
@@ -29,6 +32,10 @@ import {
   getMonetizationPillClass,
 } from '../lib/mediaHelpers';
 import { MediaPoster } from './MediaPoster';
+import {
+  WatchConfirmModal,
+  type WatchConfirmRequest,
+} from './WatchConfirmModal';
 
 interface UpNextHeroProps {
   item: WatchItem | undefined;
@@ -46,6 +53,7 @@ interface UpNextHeroProps {
     item: WatchItem,
     patch: UpdateWatchItemRequest | null,
   ) => void;
+  onRequestWatchConfirm?: (request: WatchConfirmRequest) => void;
   onOpenSearch: () => void;
 }
 
@@ -63,28 +71,40 @@ export function UpNextHero({
   onEdit,
   onQuickUpdateProgress,
   onWatchEpisodeAndRotate,
+  onRequestWatchConfirm,
   onOpenSearch,
 }: UpNextHeroProps) {
   const { t, language } = useI18n();
+  const [localConfirm, setLocalConfirm] = useState<WatchConfirmRequest | null>(
+    null,
+  );
+
+  const requestWatchConfirm = (req: WatchConfirmRequest) => {
+    if (onRequestWatchConfirm) {
+      onRequestWatchConfirm(req);
+    } else {
+      setLocalConfirm(req);
+    }
+  };
 
   if (!item) {
     return (
-      <section className="rounded-2xl bg-gradient-to-br from-[#161922] to-[#12151d] border border-zinc-800/80 p-8 text-center space-y-4">
-        <div className="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-amber-500/10 text-amber-400 border border-amber-500/20">
+      <section className="rounded-2xl br-hero-empty p-8 text-center space-y-4">
+        <div className="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-br-red-soft text-br-red-text border border-br-red-line shadow-[0_8px_24px_-8px_rgba(204,30,44,0.45)]">
           <Film className="w-6 h-6" />
         </div>
         <div className="space-y-1">
-          <h2 className="text-lg font-semibold text-zinc-100">
+          <h2 className="text-lg font-semibold text-br-ink">
             {t('upnext.emptyTitle')}
           </h2>
-          <p className="text-sm text-zinc-400 max-w-md mx-auto">
+          <p className="text-sm text-br-ink-2 max-w-md mx-auto">
             {t('upnext.emptyDesc')}
           </p>
         </div>
         <button
           type="button"
           onClick={onOpenSearch}
-          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 font-semibold text-sm transition-colors cursor-pointer"
+          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl br-btn-primary font-semibold text-sm active:scale-[0.99] cursor-pointer"
         >
           <Plus className="w-4 h-4" />
           {t('upnext.addBtn')}
@@ -135,9 +155,20 @@ export function UpNextHero({
 
   const handleBumpEpisode = () => {
     if (!forwardStep || forwardStep.blocked) return;
-    onQuickUpdateProgress(item, {
-      status: 'watching',
-      seriesProgress: forwardStep.progress,
+    requestWatchConfirm({
+      kind: 'next_episode',
+      item,
+      target: {
+        season: forwardStep.progress.currentSeason,
+        episode: forwardStep.progress.currentEpisode,
+      },
+      nextProgress: forwardStep.progress,
+      onConfirmWatched: () => {
+        onQuickUpdateProgress(item, {
+          status: 'watching',
+          seriesProgress: forwardStep.progress,
+        });
+      },
     });
   };
 
@@ -170,22 +201,101 @@ export function UpNextHero({
 
   const handleBumpSeason = () => {
     if (!nextSeasonStep || nextSeasonStep.blocked) return;
-    onQuickUpdateProgress(item, {
-      status: 'watching',
-      seriesProgress: nextSeasonStep.progress,
+    const target = {
+      season: nextSeasonStep.progress.currentSeason,
+      episode: 1,
+    };
+    const analysis = analyzeEpisodeConfirmation(
+      item.seriesProgress,
+      target,
+      nextEp,
+    );
+    if (analysis.isNextExpected) {
+      requestWatchConfirm({
+        kind: 'next_episode',
+        item,
+        target,
+        nextProgress: analysis.nextProgress,
+        onConfirmWatched: () => {
+          onQuickUpdateProgress(item, {
+            status: 'watching',
+            seriesProgress: analysis.nextProgress,
+          });
+        },
+      });
+      return;
+    }
+
+    requestWatchConfirm({
+      kind: 'skip_warning',
+      item,
+      target,
+      analysis,
+      source: 'next_season',
+      onConfirmAll: () => {
+        onQuickUpdateProgress(item, {
+          status: 'watching',
+          seriesProgress: analysis.nextProgress,
+        });
+      },
+      onConfirmNextOnly: analysis.nextOnlyProgress
+        ? () => {
+            onQuickUpdateProgress(item, {
+              status: 'watching',
+              seriesProgress: analysis.nextOnlyProgress!,
+            });
+          }
+        : undefined,
     });
   };
 
   const handleWatchAndRotate = () => {
     if (!onWatchEpisodeAndRotate) return;
     if (forwardStep && !forwardStep.blocked) {
-      onWatchEpisodeAndRotate(item, {
-        status: 'watching',
-        seriesProgress: forwardStep.progress,
+      requestWatchConfirm({
+        kind: 'next_episode',
+        item,
+        target: {
+          season: forwardStep.progress.currentSeason,
+          episode: forwardStep.progress.currentEpisode,
+        },
+        nextProgress: forwardStep.progress,
+        rotateAfter: true,
+        onConfirmWatched: () => {
+          onWatchEpisodeAndRotate(item, {
+            status: 'watching',
+            seriesProgress: forwardStep.progress,
+          });
+        },
+        onRotateOnly: () => {
+          onWatchEpisodeAndRotate(item, null);
+        },
       });
     } else {
       onWatchEpisodeAndRotate(item, null);
     }
+  };
+
+  const handleRequestComplete = () => {
+    if (item.mediaType === 'series') {
+      const remaining = getRemainingUnwatchedEpisodes(
+        item.seriesProgress,
+        nextEp,
+      );
+      requestWatchConfirm({
+        kind: 'finish_series',
+        item,
+        remaining,
+        onConfirmFinish: () => onComplete(item),
+      });
+      return;
+    }
+
+    requestWatchConfirm({
+      kind: 'complete_movie',
+      item,
+      onConfirmComplete: () => onComplete(item),
+    });
   };
 
   const handleBumpMinutes = (delta: number) => {
@@ -204,7 +314,7 @@ export function UpNextHero({
   return (
     <section
       aria-label="Up Next"
-      className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#1b1f2b] via-[#161922] to-[#12141c] border border-amber-500/25 shadow-xl shadow-black/40 p-4 sm:p-6"
+      className="relative overflow-hidden rounded-2xl br-hero p-4 sm:p-6"
     >
       <div className="grid grid-cols-[5.75rem_minmax(0,1fr)] sm:grid-cols-[9rem_minmax(0,1fr)] sm:grid-rows-[auto_auto_1fr] gap-x-3.5 gap-y-3.5 sm:gap-x-5 sm:gap-y-4 items-start">
         {/* Poster: sits alongside title on mobile, spans full card height on sm+ */}
@@ -213,7 +323,7 @@ export function UpNextHero({
             type="button"
             onClick={() => onOpenDetail(item)}
             aria-label={t('calendar.openDetailsHint', { title: item.title })}
-            className="w-[5.75rem] sm:w-36 aspect-[2/3] rounded-xl shadow-lg sm:row-span-3 overflow-hidden focus:outline-none focus:ring-2 focus:ring-amber-400/70 group cursor-pointer"
+            className="w-[5.75rem] sm:w-36 aspect-[2/3] rounded-xl shadow-lg sm:row-span-3 overflow-hidden br-focus group cursor-pointer"
           >
             <MediaPoster
               src={item.posterUrl}
@@ -240,17 +350,23 @@ export function UpNextHero({
         {/* Header: Badges + Title + Next Ep Subtitle */}
         <div className="min-w-0 space-y-2">
           <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider bg-amber-500 text-zinc-950">
+            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider bg-br-red text-white shadow-[0_2px_10px_-2px_rgba(204,30,44,0.65)]">
               {t('upnext.badge')}
             </span>
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] sm:text-xs font-medium bg-zinc-800/90 text-zinc-300 border border-zinc-700/70">
+            <span
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] sm:text-xs font-medium border ${
+                item.mediaType === 'series'
+                  ? 'bg-br-cyan-soft text-br-cyan-text border-br-cyan-line'
+                  : 'bg-br-red-soft text-br-red-text border-br-red-line'
+              }`}
+            >
               {item.mediaType === 'series' ? (
                 <>
-                  <Tv className="w-3 h-3 text-amber-400" /> {t('common.series')}
+                  <Tv className="w-3 h-3" /> {t('common.series')}
                 </>
               ) : (
                 <>
-                  <Film className="w-3 h-3 text-amber-400" /> {t('common.movie')}
+                  <Film className="w-3 h-3" /> {t('common.movie')}
                 </>
               )}
               {item.year ? ` · ${item.year}` : ''}
@@ -275,17 +391,17 @@ export function UpNextHero({
               <button
                 type="button"
                 onClick={() => onOpenDetail(item)}
-                className="text-left text-lg sm:text-2xl font-bold text-zinc-100 hover:text-amber-300 leading-tight break-words transition-colors cursor-pointer"
+                className="text-left text-lg sm:text-2xl font-bold text-br-ink hover:text-br-cyan-text leading-tight break-words transition-colors cursor-pointer"
               >
                 {item.title}
               </button>
             ) : (
-              <h2 className="text-lg sm:text-2xl font-bold text-zinc-100 leading-tight break-words">
+              <h2 className="text-lg sm:text-2xl font-bold text-br-ink leading-tight break-words">
                 {item.title}
               </h2>
             )}
             {nextEp?.title && (
-              <p className="text-xs text-amber-300/90 mt-1 line-clamp-2">
+              <p className="text-xs text-br-cyan-text mt-1 line-clamp-2">
                 {t('upnext.nextLatestEp', { title: nextEp.title })}
               </p>
             )}
@@ -297,12 +413,12 @@ export function UpNextHero({
           {(item.overview || item.notes) && (
             <div className="space-y-2">
               {item.overview && (
-                <p className="text-xs sm:text-sm text-zinc-400 line-clamp-2 leading-relaxed">
+                <p className="text-xs sm:text-sm text-br-ink-2 line-clamp-2 leading-relaxed">
                   {item.overview}
                 </p>
               )}
               {item.notes && (
-                <p className="text-xs text-zinc-300 bg-zinc-900/70 border border-zinc-800 rounded-lg px-3 py-2">
+                <p className="text-xs text-br-ink br-recessed rounded-lg px-3 py-2">
                   {t('upnext.notePrefix', { note: item.notes })}
                 </p>
               )}
@@ -313,7 +429,7 @@ export function UpNextHero({
           <div className="flex flex-wrap items-center gap-2">
             {item.mediaType === 'series' ? (
               <>
-                <span className="inline-flex items-center gap-1.5 min-h-9 px-3 py-1.5 rounded-xl bg-[#0d0f14] border border-zinc-800 text-xs font-medium text-zinc-200">
+                <span className="inline-flex items-center gap-1.5 min-h-9 px-3 py-1.5 rounded-xl br-recessed text-xs font-medium text-br-ink">
                   {currentEpisode === 0
                     ? t('upnext.notStarted')
                     : t('upnext.watchedCode', {
@@ -330,7 +446,7 @@ export function UpNextHero({
                   onClick={handleUndoEpisode}
                   aria-label="Revert 1 episode"
                   title="Undo last episode (-1 Ep)"
-                  className="inline-flex items-center gap-1 min-h-9 px-3 py-1.5 rounded-xl bg-zinc-800/80 hover:bg-zinc-700 active:scale-95 disabled:opacity-40 text-xs font-medium text-zinc-300 border border-zinc-700/80 transition-all cursor-pointer"
+                  className="inline-flex items-center gap-1 min-h-9 px-3 py-1.5 rounded-xl br-btn-secondary active:scale-95 disabled:opacity-40 text-xs font-medium text-br-ink-2 hover:text-br-ink cursor-pointer"
                 >
                   <Minus className="w-3 h-3" />1 Ep
                 </button>
@@ -346,7 +462,7 @@ export function UpNextHero({
                         ? `Caught up to latest released episode${epCode ? ` (waiting for ${epCode})` : ''}`
                         : 'Mark next episode watched (+1 Ep)'
                   }
-                  className="min-h-9 px-3 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 active:scale-95 disabled:opacity-40 text-xs font-semibold text-amber-300 border border-zinc-700 transition-all cursor-pointer"
+                  className="min-h-9 px-3 py-1.5 rounded-xl bg-br-cyan-soft hover:bg-br-cyan-soft-hover active:scale-95 disabled:opacity-40 text-xs font-semibold text-br-cyan-text border border-br-cyan-line transition-all cursor-pointer"
                 >
                   +1 Ep
                 </button>
@@ -357,7 +473,7 @@ export function UpNextHero({
                     isBusy || !nextSeasonStep || nextSeasonStep.blocked
                   }
                   onClick={handleBumpSeason}
-                  className="min-h-9 px-3 py-1.5 rounded-xl bg-zinc-800/70 hover:bg-zinc-700 active:scale-95 disabled:opacity-40 text-xs font-medium text-zinc-300 border border-zinc-700/70 transition-all cursor-pointer"
+                  className="min-h-9 px-3 py-1.5 rounded-xl br-btn-secondary active:scale-95 disabled:opacity-40 text-xs font-medium text-br-ink-2 hover:text-br-ink cursor-pointer"
                 >
                   {t('upnext.nextSeason')}
                 </button>
@@ -367,7 +483,7 @@ export function UpNextHero({
                     type="button"
                     disabled={isBusy}
                     onClick={handleClampToLatest}
-                    className="inline-flex items-center gap-1 min-h-9 px-3 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 active:scale-95 text-xs font-medium text-rose-300 border border-rose-500/30 transition-all cursor-pointer"
+                    className="inline-flex items-center gap-1 min-h-9 px-3 py-1.5 rounded-xl bg-br-danger-soft hover:bg-br-danger-soft-hover active:scale-95 text-xs font-medium text-br-danger-text border border-br-danger-line transition-all cursor-pointer"
                   >
                     <RotateCcw className="w-3 h-3" />
                     {t('upnext.resetTo', {
@@ -383,7 +499,7 @@ export function UpNextHero({
                 )}
 
                 {caughtUp && !isOverMaxReleased && (
-                  <span className="inline-flex items-center gap-1 min-h-8 px-2.5 py-1 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-[11px] font-medium text-emerald-300">
+                  <span className="inline-flex items-center gap-1 min-h-8 px-2.5 py-1 rounded-xl bg-br-success-soft border border-br-success-line text-[11px] font-medium text-br-success-text">
                     {seriesBounds?.maxReleased?.episode === 0
                       ? `${t('upnext.notAiredYet')}${epCode ? ` · ${epCode}` : ''}`
                       : nextEp?.releaseStatus === 'upcoming' && epCode
@@ -394,8 +510,8 @@ export function UpNextHero({
               </>
             ) : (
               <>
-                <span className="inline-flex items-center gap-1.5 min-h-9 px-3 py-1.5 rounded-xl bg-[#0d0f14] border border-zinc-800 text-xs font-medium text-zinc-200">
-                  <Clock className="w-3.5 h-3.5 text-amber-400" />
+                <span className="inline-flex items-center gap-1.5 min-h-9 px-3 py-1.5 rounded-xl br-recessed text-xs font-medium text-br-ink">
+                  <Clock className="w-3.5 h-3.5 text-br-cyan-text" />
                   {totalMinutes
                     ? `${watchedMinutes} min / ${totalMinutes} min`
                     : t('upnext.minWatched', { min: watchedMinutes })}
@@ -405,7 +521,7 @@ export function UpNextHero({
                     type="button"
                     disabled={isBusy}
                     onClick={() => handleBumpMinutes(-15)}
-                    className="min-h-9 px-3 py-1.5 rounded-xl bg-zinc-800/80 hover:bg-zinc-700 active:scale-95 disabled:opacity-50 text-xs font-medium text-zinc-300 border border-zinc-700/80 transition-all cursor-pointer"
+                    className="min-h-9 px-3 py-1.5 rounded-xl br-btn-secondary active:scale-95 disabled:opacity-50 text-xs font-medium text-br-ink-2 hover:text-br-ink cursor-pointer"
                   >
                     -15 min
                   </button>
@@ -414,7 +530,7 @@ export function UpNextHero({
                   type="button"
                   disabled={isBusy}
                   onClick={() => handleBumpMinutes(15)}
-                  className="min-h-9 px-3 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 active:scale-95 disabled:opacity-50 text-xs font-semibold text-amber-300 border border-zinc-700 transition-all cursor-pointer"
+                  className="min-h-9 px-3 py-1.5 rounded-xl bg-br-cyan-soft hover:bg-br-cyan-soft-hover active:scale-95 disabled:opacity-50 text-xs font-semibold text-br-cyan-text border border-br-cyan-line transition-all cursor-pointer"
                 >
                   +15 min
                 </button>
@@ -444,7 +560,7 @@ export function UpNextHero({
                   href={fallbackSearchUrl}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-1 min-h-8 px-2.5 py-1 rounded-lg bg-zinc-800/60 hover:bg-zinc-800 border border-zinc-700/70 text-xs text-zinc-300"
+                  className="inline-flex items-center gap-1 min-h-8 px-2.5 py-1 rounded-lg br-btn-secondary text-xs text-br-ink-2 hover:text-br-ink"
                 >
                   <span>{t('upnext.findWhereToWatch')}</span>
                   <ExternalLink className="w-3 h-3" />
@@ -469,7 +585,7 @@ export function UpNextHero({
                     ? `Moves ${nextItemTitle} to Up Next #1 while keeping ${item.title} in your queue`
                     : 'Rotate to the next title in your queue'
                 }
-                className="w-full sm:w-auto min-h-11 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 active:scale-[0.99] disabled:opacity-50 text-zinc-950 font-semibold text-sm transition-all cursor-pointer min-w-0"
+                className="w-full sm:w-auto min-h-11 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl br-btn-primary active:scale-[0.99] disabled:opacity-50 font-semibold text-sm cursor-pointer min-w-0"
               >
                 <ArrowRightLeft className="w-4 h-4 shrink-0" />
                 <span className="truncate">
@@ -483,8 +599,8 @@ export function UpNextHero({
                 <button
                   type="button"
                   disabled={isBusy}
-                  onClick={() => onComplete(item)}
-                  className="min-h-10 inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 active:scale-[0.99] disabled:opacity-50 text-emerald-300 text-sm font-medium border border-emerald-500/30 transition-all cursor-pointer"
+                  onClick={handleRequestComplete}
+                  className="min-h-10 inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-br-success-soft hover:bg-br-success-soft-hover active:scale-[0.99] disabled:opacity-50 text-br-success-text text-sm font-medium border border-br-success-line transition-all cursor-pointer"
                 >
                   <CheckCircle2 className="w-4 h-4 shrink-0" />
                   <span className="truncate">{t('upnext.finishSeries')}</span>
@@ -493,7 +609,7 @@ export function UpNextHero({
                 <button
                   type="button"
                   onClick={() => onEdit(item)}
-                  className="min-h-10 inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-zinc-800/90 hover:bg-zinc-700 active:scale-[0.99] text-zinc-200 text-sm font-medium border border-zinc-700/80 transition-all cursor-pointer"
+                  className="min-h-10 inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl br-btn-secondary active:scale-[0.99] text-sm font-medium cursor-pointer"
                 >
                   <Pencil className="w-3.5 h-3.5 shrink-0" />
                   <span>{t('common.edit')}</span>
@@ -505,8 +621,8 @@ export function UpNextHero({
               <button
                 type="button"
                 disabled={isBusy}
-                onClick={() => onComplete(item)}
-                className="w-full sm:w-auto min-h-11 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 active:scale-[0.99] disabled:opacity-50 text-zinc-950 font-semibold text-sm transition-all cursor-pointer"
+                onClick={handleRequestComplete}
+                className="w-full sm:w-auto min-h-11 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl br-btn-success active:scale-[0.99] disabled:opacity-50 font-semibold text-sm cursor-pointer"
               >
                 <CheckCircle2 className="w-4 h-4 shrink-0" />
                 <span>
@@ -519,7 +635,7 @@ export function UpNextHero({
               <button
                 type="button"
                 onClick={() => onEdit(item)}
-                className="w-full sm:w-auto min-h-10 inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-zinc-800/90 hover:bg-zinc-700 active:scale-[0.99] text-zinc-200 text-sm font-medium border border-zinc-700/80 transition-all cursor-pointer"
+                className="w-full sm:w-auto min-h-10 inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl br-btn-secondary active:scale-[0.99] text-sm font-medium cursor-pointer"
               >
                 <Pencil className="w-3.5 h-3.5 shrink-0" />
                 <span>{t('common.edit')}</span>
@@ -528,6 +644,14 @@ export function UpNextHero({
           )}
         </div>
       </div>
+
+      {!onRequestWatchConfirm && (
+        <WatchConfirmModal
+          request={localConfirm}
+          isBusy={isBusy}
+          onCancel={() => setLocalConfirm(null)}
+        />
+      )}
     </section>
   );
 }

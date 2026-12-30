@@ -39,7 +39,12 @@ export function AuthScreen() {
       if (mode === 'login') {
         await login(email.trim(), password);
       } else {
-        await register(email.trim(), password, displayName.trim());
+        await register(
+          email.trim(),
+          password,
+          displayName.trim(),
+          t('lists.defaultPersonalName'),
+        );
       }
     } catch (err) {
       if (err instanceof ApiError) {
@@ -53,42 +58,44 @@ export function AuthScreen() {
   };
 
   return (
-    <div className="min-h-dvh bg-[#0d0f14] flex flex-col items-center justify-center px-4 py-8 sm:py-10">
+    <div className="relative isolate min-h-dvh flex flex-col items-center justify-center px-4 py-8 sm:py-10">
+      <div aria-hidden="true" className="br-atmosphere-stage" />
+
       <div className="w-full max-w-md space-y-6">
         <div className="text-center space-y-2">
-          <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-amber-500/15 border border-amber-500/30 text-amber-400 shadow-lg shadow-amber-500/10">
+          <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-br-red-soft border border-br-red-line text-br-red-text shadow-[0_12px_32px_-8px_rgba(204,30,44,0.5),inset_0_1px_0_rgba(255,168,174,0.2)]">
             <Film className="w-7 h-7" />
           </div>
-          <h1 className="text-3xl font-bold tracking-tight text-zinc-100">
+          <h1 className="text-3xl font-bold tracking-tight text-br-ink">
             Watchbook
           </h1>
-          <p className="text-sm text-zinc-400">{t('auth.tagline')}</p>
+          <p className="text-sm text-br-ink-2">{t('auth.tagline')}</p>
           <div className="pt-1 flex justify-center">
             <button
               type="button"
               onClick={() =>
                 void setPreference(language === 'pt-BR' ? 'en' : 'pt-BR')
               }
-              className="min-h-9 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#161922] border border-zinc-800 text-xs font-medium text-zinc-300 hover:border-amber-500/40 hover:text-amber-300 transition-colors cursor-pointer"
+              className="min-h-9 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full br-btn-secondary text-xs font-medium text-br-ink-2 hover:border-br-cyan-line hover:text-br-cyan-text transition-colors cursor-pointer"
             >
-              <Languages className="w-3.5 h-3.5 text-amber-400" />
+              <Languages className="w-3.5 h-3.5 text-br-cyan-text" />
               {language === 'pt-BR' ? 'PT-BR · Switch to English' : 'EN · Mudar para Português'}
             </button>
           </div>
         </div>
 
-        <div className="bg-[#161922] border border-zinc-800/80 rounded-2xl p-4 sm:p-6 shadow-2xl">
-          <div className="grid grid-cols-2 gap-1 p-1 bg-[#0d0f14] rounded-xl border border-zinc-800/70 mb-5 sm:mb-6">
+        <div className="br-modal border rounded-2xl p-4 sm:p-6">
+          <div className="grid grid-cols-2 gap-1 p-1 br-recessed rounded-xl mb-5 sm:mb-6">
             <button
               type="button"
               onClick={() => {
                 setMode('login');
                 setError(null);
               }}
-              className={`min-h-10 py-2 text-sm font-medium rounded-lg transition-colors cursor-pointer ${
+              className={`min-h-10 py-2 text-sm font-medium rounded-lg transition-all cursor-pointer ${
                 mode === 'login'
-                  ? 'bg-amber-500 text-zinc-950 shadow-sm'
-                  : 'text-zinc-400 hover:text-zinc-200'
+                  ? 'br-btn-primary'
+                  : 'text-br-ink-2 hover:text-br-ink'
               }`}
             >
               {t('auth.signIn')}
@@ -99,10 +106,10 @@ export function AuthScreen() {
                 setMode('register');
                 setError(null);
               }}
-              className={`min-h-10 py-2 text-sm font-medium rounded-lg transition-colors cursor-pointer ${
+              className={`min-h-10 py-2 text-sm font-medium rounded-lg transition-all cursor-pointer ${
                 mode === 'register'
-                  ? 'bg-amber-500 text-zinc-950 shadow-sm'
-                  : 'text-zinc-400 hover:text-zinc-200'
+                  ? 'br-btn-primary'
+                  : 'text-br-ink-2 hover:text-br-ink'
               }`}
             >
               {t('auth.createAccount')}
@@ -114,12 +121,12 @@ export function AuthScreen() {
               <div className="space-y-1.5">
                 <label
                   htmlFor="auth-display-name"
-                  className="block text-xs font-medium text-zinc-300"
+                  className="block text-xs font-medium text-br-ink-2"
                 >
                   {t('auth.displayName')}
                 </label>
                 <div className="relative">
-                  <User className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <User className="w-4 h-4 text-br-ink-3 absolute left-3.5 top-1/2 -translate-y-1/2" />
                   <input
                     id="auth-display-name"
                     type="text"
@@ -128,7 +135,7 @@ export function AuthScreen() {
                     value={displayName}
                     onChange={(e) => setDisplayName(e.target.value)}
                     placeholder={t('auth.displayNamePlaceholder')}
-                    className="w-full min-h-11 pl-10 pr-3.5 py-2.5 bg-[#0d0f14] border border-zinc-800 rounded-xl text-base sm:text-sm text-zinc-100 placeholder:text-zinc-600 focus:outline-none focus:border-amber-500/70"
+                    className="w-full min-h-11 pl-10 pr-3.5 py-2.5 br-input rounded-xl text-base sm:text-sm placeholder:text-br-ink-3"
                   />
                 </div>
               </div>
@@ -137,12 +144,12 @@ export function AuthScreen() {
             <div className="space-y-1.5">
               <label
                 htmlFor="auth-email"
-                className="block text-xs font-medium text-zinc-300"
+                className="block text-xs font-medium text-br-ink-2"
               >
                 {t('auth.email')}
               </label>
               <div className="relative">
-                <Mail className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <Mail className="w-4 h-4 text-br-ink-3 absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input
                   id="auth-email"
                   type="email"
@@ -153,7 +160,7 @@ export function AuthScreen() {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder={t('auth.emailPlaceholder')}
-                  className="w-full min-h-11 pl-10 pr-3.5 py-2.5 bg-[#0d0f14] border border-zinc-800 rounded-xl text-base sm:text-sm text-zinc-100 placeholder:text-zinc-600 focus:outline-none focus:border-amber-500/70"
+                  className="w-full min-h-11 pl-10 pr-3.5 py-2.5 br-input rounded-xl text-base sm:text-sm placeholder:text-br-ink-3"
                 />
               </div>
             </div>
@@ -161,12 +168,12 @@ export function AuthScreen() {
             <div className="space-y-1.5">
               <label
                 htmlFor="auth-password"
-                className="block text-xs font-medium text-zinc-300"
+                className="block text-xs font-medium text-br-ink-2"
               >
                 {t('auth.password')}
               </label>
               <div className="relative">
-                <Lock className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <Lock className="w-4 h-4 text-br-ink-3 absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input
                   id="auth-password"
                   type="password"
@@ -182,7 +189,7 @@ export function AuthScreen() {
                       ? t('auth.passwordMinHint')
                       : '••••••••'
                   }
-                  className="w-full min-h-11 pl-10 pr-3.5 py-2.5 bg-[#0d0f14] border border-zinc-800 rounded-xl text-base sm:text-sm text-zinc-100 placeholder:text-zinc-600 focus:outline-none focus:border-amber-500/70"
+                  className="w-full min-h-11 pl-10 pr-3.5 py-2.5 br-input rounded-xl text-base sm:text-sm placeholder:text-br-ink-3"
                 />
               </div>
             </div>
@@ -190,7 +197,7 @@ export function AuthScreen() {
             {error && (
               <div
                 role="alert"
-                className="text-xs text-rose-300 bg-rose-500/10 border border-rose-500/30 rounded-xl px-3.5 py-2.5"
+                className="text-xs text-br-danger-text bg-br-danger-soft border border-br-danger-line rounded-xl px-3.5 py-2.5"
               >
                 {error}
               </div>
@@ -199,7 +206,7 @@ export function AuthScreen() {
             <button
               type="submit"
               disabled={submitting}
-              className="w-full min-h-11 py-2.5 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 active:scale-[0.99] disabled:opacity-50 text-zinc-950 font-semibold text-sm transition-all flex items-center justify-center gap-2 cursor-pointer"
+              className="w-full min-h-11 py-2.5 px-4 rounded-xl br-btn-primary active:scale-[0.99] disabled:opacity-50 font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer"
             >
               <Sparkles className="w-4 h-4" />
               {submitting
@@ -216,7 +223,7 @@ export function AuthScreen() {
             <button
               type="button"
               onClick={() => setInstallOpen(true)}
-              className="min-h-10 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-xs font-semibold text-amber-300 transition-colors cursor-pointer"
+              className="min-h-10 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-br-cyan-soft hover:bg-br-cyan-soft-hover border border-br-cyan-line text-xs font-semibold text-br-cyan-text transition-colors cursor-pointer"
             >
               <Download className="w-3.5 h-3.5 shrink-0" />
               {t('auth.installAppCta')}

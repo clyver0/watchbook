@@ -737,18 +737,18 @@ export function DiscoverLibrary({
   return (
     <section aria-label="Discover Library" className="space-y-4">
       {/* Compact Slim Top Bar */}
-      <div className="rounded-2xl bg-[#161922] border border-zinc-800/90 p-3.5 sm:p-4 space-y-3">
+      <div className="rounded-2xl br-panel p-3.5 sm:p-4 space-y-3">
         {/* Header Row */}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-400 flex items-center justify-center shrink-0">
+            <div className="w-8 h-8 rounded-xl bg-br-cyan-soft border border-br-cyan-line text-br-cyan-text flex items-center justify-center shrink-0">
               <Compass className="w-4 h-4" />
             </div>
             <div className="min-w-0">
-              <h2 className="text-sm sm:text-base font-bold text-zinc-100 truncate">
+              <h2 className="text-sm sm:text-base font-bold text-br-ink truncate">
                 {t('discover.title')}
               </h2>
-              <p className="text-[11px] text-zinc-400 truncate hidden sm:block">
+              <p className="text-[11px] text-br-ink-2 truncate hidden sm:block">
                 {t('discover.subtitle')}
               </p>
             </div>
@@ -763,8 +763,8 @@ export function DiscoverLibrary({
               onClick={() => setHideTracked((prev) => !prev)}
               className={`min-h-9 inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-medium transition-colors cursor-pointer ${
                 hideTracked
-                  ? 'bg-amber-500/15 text-amber-300 border-amber-500/40'
-                  : 'bg-[#0d0f14] text-zinc-400 border-zinc-800 hover:text-zinc-200 hover:bg-zinc-800/60'
+                  ? 'bg-br-cyan-soft text-br-cyan-text border-br-cyan-line'
+                  : 'br-recessed text-br-ink-2 hover:text-br-ink hover:bg-br-overlay/60'
               }`}
             >
               <EyeOff className="w-3.5 h-3.5 shrink-0" />
@@ -777,21 +777,21 @@ export function DiscoverLibrary({
               onClick={() => setFiltersExpanded((prev) => !prev)}
               className={`min-h-9 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-medium transition-colors cursor-pointer ${
                 filtersExpanded || activeFilterCount > 0
-                  ? 'bg-amber-500/15 text-amber-200 border-amber-500/40'
-                  : 'bg-[#0d0f14] hover:bg-zinc-800/80 border-zinc-800 text-zinc-200'
+                  ? 'bg-br-cyan-soft text-br-cyan-text border-br-cyan-line'
+                  : 'br-recessed hover:bg-br-overlay/70 text-br-ink'
               }`}
             >
-              <SlidersHorizontal className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+              <SlidersHorizontal className="w-3.5 h-3.5 text-br-cyan-text shrink-0" />
               {t('discover.filters')}
               {activeFilterCount > 0 && (
-                <span className="px-1.5 py-0.5 rounded-full bg-amber-500 text-zinc-950 text-[10px] font-bold leading-none">
+                <span className="px-1.5 py-0.5 rounded-full bg-br-cyan text-[#041018] text-[10px] font-bold leading-none">
                   {activeFilterCount}
                 </span>
               )}
               {filtersExpanded ? (
-                <ChevronUp className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
+                <ChevronUp className="w-3.5 h-3.5 text-br-ink-2 shrink-0" />
               ) : (
-                <ChevronDown className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
+                <ChevronDown className="w-3.5 h-3.5 text-br-ink-2 shrink-0" />
               )}
             </button>
           </div>
@@ -800,9 +800,9 @@ export function DiscoverLibrary({
         {/* Primary Search Row: Search + Smart AI Button + Type Tabs + Sort */}
         <div className="flex flex-col md:flex-row gap-2">
           <div className="relative flex-1 min-w-0 group">
-            <div className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500 group-focus-within:text-amber-400 pointer-events-none">
+            <div className="absolute left-3 top-1/2 -translate-y-1/2 text-br-ink-3 group-focus-within:text-br-cyan-text pointer-events-none">
               {isRefreshingPage1 || isParsingSmart ? (
-                <Loader2 className="w-4 h-4 animate-spin text-amber-400" />
+                <Loader2 className="w-4 h-4 animate-spin text-br-cyan-text" />
               ) : (
                 <Search className="w-4 h-4" />
               )}
@@ -820,7 +820,7 @@ export function DiscoverLibrary({
                 }
               }}
               placeholder={t('discover.searchPlaceholder')}
-              className={`w-full min-h-10 pl-9 py-2 bg-[#0d0f14] border border-zinc-800 rounded-xl text-base sm:text-sm text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-amber-500/70 focus:ring-2 focus:ring-amber-500/15 ${
+              className={`w-full min-h-10 pl-9 py-2 br-input rounded-xl text-base sm:text-sm placeholder:text-br-ink-3 ${
                 smartIntentPreview.showButton ? 'pr-32' : 'pr-10'
               }`}
             />
@@ -834,8 +834,8 @@ export function DiscoverLibrary({
                   onClick={() => void handleSmartFilter()}
                   className={`min-h-8 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all cursor-pointer disabled:opacity-60 ${
                     smartIntentPreview.hasIntent
-                      ? 'bg-amber-500 text-zinc-950 hover:bg-amber-400 shadow-sm'
-                      : 'bg-amber-500/15 text-amber-300 border border-amber-500/30 hover:bg-amber-500/25'
+                      ? 'br-btn-cyan'
+                      : 'bg-br-cyan-soft text-br-cyan-text border border-br-cyan-line hover:bg-br-cyan-soft-hover'
                   }`}
                 >
                   {isParsingSmart ? (
@@ -855,7 +855,7 @@ export function DiscoverLibrary({
                     setSearchInput('');
                     setDebouncedQuery('');
                   }}
-                  className="w-8 h-8 flex items-center justify-center rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 cursor-pointer"
+                  className="w-8 h-8 flex items-center justify-center rounded-lg text-br-ink-2 hover:text-br-ink hover:bg-br-overlay cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -867,7 +867,7 @@ export function DiscoverLibrary({
             <div
               role="tablist"
               aria-label="Library media type"
-              className="flex p-1 bg-[#0d0f14] rounded-xl border border-zinc-800 w-full sm:w-auto shrink-0"
+              className="flex p-1 br-recessed rounded-xl w-full sm:w-auto shrink-0"
             >
               {TYPE_TABS.map(({ id, labelKey, icon: Icon }) => {
                 const active = mediaType === id;
@@ -878,10 +878,10 @@ export function DiscoverLibrary({
                     role="tab"
                     aria-selected={active}
                     onClick={() => setMediaType(id)}
-                    className={`flex-1 sm:flex-none min-h-8 inline-flex items-center justify-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                    className={`flex-1 sm:flex-none min-h-8 inline-flex items-center justify-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
                       active
-                        ? 'bg-amber-500 text-zinc-950'
-                        : 'text-zinc-400 hover:text-zinc-200'
+                        ? 'br-btn-primary'
+                        : 'text-br-ink-2 hover:text-br-ink'
                     }`}
                   >
                     <Icon className="w-3.5 h-3.5 shrink-0" />
@@ -895,7 +895,7 @@ export function DiscoverLibrary({
               aria-label="Sort titles"
               value={sort}
               onChange={(e) => setSort(e.target.value as MediaDiscoverSort)}
-              className="w-full sm:w-auto min-h-10 px-3 py-2 bg-[#0d0f14] border border-zinc-800 rounded-xl text-base sm:text-xs font-medium text-zinc-200 focus:outline-none focus:border-amber-500/70 shrink-0 cursor-pointer"
+              className="w-full sm:w-auto min-h-10 px-3 py-2 br-input rounded-xl text-base sm:text-xs font-medium shrink-0 cursor-pointer"
             >
               {SORT_OPTIONS.map((opt) => (
                 <option key={opt.id} value={opt.id}>
@@ -912,13 +912,13 @@ export function DiscoverLibrary({
             aria-label="Matching people"
             className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5"
           >
-            <Users className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
+            <Users className="w-3.5 h-3.5 text-br-ink-3 shrink-0" />
             {peopleSuggestions.map((p) => (
               <button
                 key={p.id}
                 type="button"
                 onClick={() => selectPersonFilter(p)}
-                className="min-h-8 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#0d0f14] hover:bg-amber-500/15 border border-zinc-800 hover:border-amber-500/40 text-xs text-zinc-200 transition-colors cursor-pointer shrink-0"
+                className="min-h-8 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full br-recessed hover:bg-br-cyan-soft hover:border-br-cyan-line text-xs text-br-ink transition-colors cursor-pointer shrink-0"
               >
                 {p.imageUrl ? (
                   <img
@@ -927,11 +927,11 @@ export function DiscoverLibrary({
                     className="w-4 h-4 rounded-full object-cover shrink-0"
                   />
                 ) : (
-                  <User className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                  <User className="w-3.5 h-3.5 text-br-cyan-text shrink-0" />
                 )}
                 <span className="font-medium">{p.name}</span>
                 {p.knownFor && (
-                  <span className="text-[10px] text-zinc-500 truncate max-w-[140px]">
+                  <span className="text-[10px] text-br-ink-3 truncate max-w-[140px]">
                     · {p.knownFor}
                   </span>
                 )}
@@ -949,7 +949,7 @@ export function DiscoverLibrary({
                 setAwardFilter('oscar_winner');
                 setSort('awards');
               }}
-              className="shrink-0 min-h-8 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#0d0f14] hover:bg-amber-500/15 border border-zinc-800 hover:border-amber-500/40 text-[11px] font-medium text-zinc-300 hover:text-amber-200 transition-colors cursor-pointer"
+              className="shrink-0 min-h-8 inline-flex items-center gap-1 px-2.5 py-1 rounded-full br-recessed hover:bg-br-cyan-soft hover:border-br-cyan-line text-[11px] font-medium text-br-ink-2 hover:text-br-cyan-text transition-colors cursor-pointer"
             >
               <span>🏆</span>
               {t('discover.presetOscar')}
@@ -959,7 +959,7 @@ export function DiscoverLibrary({
               onClick={() => {
                 selectPersonFilter('Christopher Nolan', 'director');
               }}
-              className="shrink-0 min-h-8 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#0d0f14] hover:bg-amber-500/15 border border-zinc-800 hover:border-amber-500/40 text-[11px] font-medium text-zinc-300 hover:text-amber-200 transition-colors cursor-pointer"
+              className="shrink-0 min-h-8 inline-flex items-center gap-1 px-2.5 py-1 rounded-full br-recessed hover:bg-br-cyan-soft hover:border-br-cyan-line text-[11px] font-medium text-br-ink-2 hover:text-br-cyan-text transition-colors cursor-pointer"
             >
               <span>🎥</span>
               {t('discover.presetNolan')}
@@ -972,7 +972,7 @@ export function DiscoverLibrary({
                 setMinRating(7.5);
                 setSort('rating');
               }}
-              className="shrink-0 min-h-8 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#0d0f14] hover:bg-amber-500/15 border border-zinc-800 hover:border-amber-500/40 text-[11px] font-medium text-zinc-300 hover:text-amber-200 transition-colors cursor-pointer"
+              className="shrink-0 min-h-8 inline-flex items-center gap-1 px-2.5 py-1 rounded-full br-recessed hover:bg-br-cyan-soft hover:border-br-cyan-line text-[11px] font-medium text-br-ink-2 hover:text-br-cyan-text transition-colors cursor-pointer"
             >
               <span>⚡</span>
               {t('discover.presetShortGreat')}
@@ -984,7 +984,7 @@ export function DiscoverLibrary({
                 setSelectedGenres(['Thriller']);
                 setSort('rating');
               }}
-              className="shrink-0 min-h-8 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#0d0f14] hover:bg-amber-500/15 border border-zinc-800 hover:border-amber-500/40 text-[11px] font-medium text-zinc-300 hover:text-amber-200 transition-colors cursor-pointer"
+              className="shrink-0 min-h-8 inline-flex items-center gap-1 px-2.5 py-1 rounded-full br-recessed hover:bg-br-cyan-soft hover:border-br-cyan-line text-[11px] font-medium text-br-ink-2 hover:text-br-cyan-text transition-colors cursor-pointer"
             >
               <span>🇰🇷</span>
               {t('discover.presetKoreanThriller')}
@@ -994,10 +994,10 @@ export function DiscoverLibrary({
 
         {/* Active Filter Chips Row (always visible when any filter is active) */}
         {hasAnyActiveChips && (
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-zinc-800/70">
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-br-line-subtle">
             <div className="flex flex-wrap items-center gap-1.5 text-xs">
               {smartBadgeSource && (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/30 text-[11px] font-semibold">
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-br-cyan-soft text-br-cyan-text border border-br-cyan-line text-[11px] font-semibold">
                   {smartBadgeSource === 'llm' ? (
                     <>
                       <Sparkles className="w-3 h-3" />
@@ -1018,7 +1018,7 @@ export function DiscoverLibrary({
                   type="button"
                   aria-label={`Remove ${person.name}`}
                   onClick={() => removeSelectedPerson(person.name)}
-                  className="inline-flex items-center gap-1.5 pl-1 pr-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 pl-1 pr-2 py-0.5 rounded-full bg-br-cyan-soft text-br-cyan-text border border-br-cyan-line cursor-pointer"
                 >
                   {person.imageUrl && !brokenAvatarIds.has(person.id) ? (
                     <img
@@ -1045,7 +1045,7 @@ export function DiscoverLibrary({
                 <button
                   type="button"
                   onClick={() => setAwardFilter(undefined)}
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30 cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-br-gold-soft text-br-gold-text border border-br-gold-line cursor-pointer"
                 >
                   <Award className="w-3 h-3" />
                   {getAwardLabel(awardFilter)}
@@ -1060,7 +1060,7 @@ export function DiscoverLibrary({
                   onClick={() =>
                     setSelectedGenres((prev) => prev.filter((x) => x !== g))
                   }
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30 cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-br-red-soft text-br-red-text border border-br-red-line cursor-pointer"
                 >
                   {formatGenre(g)} <X className="w-3 h-3" />
                 </button>
@@ -1073,7 +1073,7 @@ export function DiscoverLibrary({
                   onClick={() =>
                     setExcludedGenres((prev) => prev.filter((x) => x !== g))
                   }
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30 cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-br-danger-soft text-br-danger-text border border-br-danger-line cursor-pointer"
                 >
                   {t('discover.noGenrePrefix', { genre: formatGenre(g) })}{' '}
                   <X className="w-3 h-3" />
@@ -1087,7 +1087,7 @@ export function DiscoverLibrary({
                     setYearFromInput('');
                     setYearToInput('');
                   }}
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-200 border border-zinc-700 cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-br-overlay text-br-ink border border-br-line cursor-pointer"
                 >
                   {parsedYearFrom ?? '…'}–{parsedYearTo ?? '…'}{' '}
                   <X className="w-3 h-3" />
@@ -1098,7 +1098,7 @@ export function DiscoverLibrary({
                 <button
                   type="button"
                   onClick={() => setMinRating(0)}
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-200 border border-zinc-700 cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-br-gold-soft text-br-gold-text border border-br-gold-line cursor-pointer"
                 >
                   IMDb {minRating.toFixed(1)}+ <X className="w-3 h-3" />
                 </button>
@@ -1111,7 +1111,7 @@ export function DiscoverLibrary({
                     setMinRuntime(undefined);
                     setMaxRuntime(undefined);
                   }}
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-200 border border-zinc-700 cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-br-overlay text-br-ink border border-br-line cursor-pointer"
                 >
                   <Clock className="w-3 h-3" />
                   {formatRuntimeChip()} <X className="w-3 h-3" />
@@ -1122,7 +1122,7 @@ export function DiscoverLibrary({
                 <button
                   type="button"
                   onClick={() => setOriginCountry('')}
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-200 border border-zinc-700 cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-br-overlay text-br-ink border border-br-line cursor-pointer"
                 >
                   <Globe className="w-3 h-3" />
                   {formatCountry(originCountry)} <X className="w-3 h-3" />
@@ -1133,7 +1133,7 @@ export function DiscoverLibrary({
             <button
               type="button"
               onClick={resetAllFilters}
-              className="min-h-8 px-2 py-1 inline-flex items-center gap-1 rounded-lg text-xs text-zinc-400 hover:text-amber-300 hover:bg-zinc-800/60 cursor-pointer shrink-0"
+              className="min-h-8 px-2 py-1 inline-flex items-center gap-1 rounded-lg text-xs text-br-ink-2 hover:text-br-cyan-text hover:bg-br-overlay/60 cursor-pointer shrink-0"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               {t('discover.resetAll')}
@@ -1143,7 +1143,7 @@ export function DiscoverLibrary({
 
         {/* Compact Tabbed Filter Drawer */}
         {filtersExpanded && (
-          <div className="pt-3 border-t border-zinc-800/80 space-y-3">
+          <div className="pt-3 border-t border-br-line-subtle space-y-3">
             {/* 4 Category Tabs */}
             <div
               role="tablist"
@@ -1188,14 +1188,14 @@ export function DiscoverLibrary({
                     onClick={() => setActiveFilterTab(id)}
                     className={`shrink-0 min-h-9 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer border ${
                       active
-                        ? 'bg-amber-500/20 text-amber-200 border-amber-500/40'
-                        : 'bg-[#0d0f14] text-zinc-400 border-zinc-800 hover:text-zinc-200'
+                        ? 'bg-br-cyan-soft text-br-cyan-text border-br-cyan-line'
+                        : 'br-recessed text-br-ink-2 hover:text-br-ink'
                     }`}
                   >
                     <Icon className="w-3.5 h-3.5" />
                     {label}
                     {count > 0 && (
-                      <span className="px-1.5 py-0.5 rounded-full bg-amber-500 text-zinc-950 text-[10px] font-bold leading-none">
+                      <span className="px-1.5 py-0.5 rounded-full bg-br-cyan text-[#041018] text-[10px] font-bold leading-none">
                         {count}
                       </span>
                     )}
@@ -1208,14 +1208,14 @@ export function DiscoverLibrary({
             {activeFilterTab === 'genres' && (
               <div className="space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="inline-flex p-0.5 rounded-lg bg-[#0d0f14] border border-zinc-800">
+                  <div className="inline-flex p-0.5 rounded-lg br-recessed">
                     <button
                       type="button"
                       onClick={() => setGenreMode('include')}
                       className={`min-h-8 px-3 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
                         genreMode === 'include'
-                          ? 'bg-amber-500/20 text-amber-300'
-                          : 'text-zinc-400 hover:text-zinc-200'
+                          ? 'bg-br-red-soft text-br-red-text'
+                          : 'text-br-ink-2 hover:text-br-ink'
                       }`}
                     >
                       {t('discover.genreModeInclude')}
@@ -1225,8 +1225,8 @@ export function DiscoverLibrary({
                       onClick={() => setGenreMode('exclude')}
                       className={`min-h-8 px-3 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
                         genreMode === 'exclude'
-                          ? 'bg-rose-500/20 text-rose-300'
-                          : 'text-zinc-400 hover:text-zinc-200'
+                          ? 'bg-br-danger-soft text-br-danger-text'
+                          : 'text-br-ink-2 hover:text-br-ink'
                       }`}
                     >
                       {t('discover.genreModeExclude')}
@@ -1240,7 +1240,7 @@ export function DiscoverLibrary({
                         setSelectedGenres([]);
                         setExcludedGenres([]);
                       }}
-                      className="min-h-8 px-2 py-1 rounded-lg text-xs text-amber-400 hover:text-amber-300 hover:bg-zinc-800/60 cursor-pointer"
+                      className="min-h-8 px-2 py-1 rounded-lg text-xs text-br-cyan-text hover:bg-br-overlay/60 cursor-pointer"
                     >
                       {t('discover.clearGenres', { count: genresTabCount })}
                     </button>
@@ -1259,10 +1259,10 @@ export function DiscoverLibrary({
                         onClick={() => handleGenreClick(genre)}
                         className={`min-h-8 px-3 py-1 rounded-full text-xs font-medium transition-all cursor-pointer border ${
                           isIncluded
-                            ? 'bg-amber-500/20 text-amber-300 border-amber-500/50 shadow-sm'
+                            ? 'bg-br-red-soft text-br-red-text border-br-red-line shadow-sm'
                             : isExcluded
-                              ? 'bg-rose-500/20 text-rose-300 border-rose-500/50 shadow-sm'
-                              : 'bg-[#0d0f14] text-zinc-400 border-zinc-800 hover:text-zinc-200 hover:border-zinc-700'
+                              ? 'bg-br-danger-soft text-br-danger-text border-br-danger-line shadow-sm'
+                              : 'br-recessed text-br-ink-2 hover:text-br-ink hover:border-br-line-strong'
                         }`}
                       >
                         {isExcluded ? `− ${formatGenre(genre)}` : formatGenre(genre)}
@@ -1275,11 +1275,11 @@ export function DiscoverLibrary({
 
             {/* Tab 2: People (Multi-person Profile Picker with Photos + Role) */}
             {activeFilterTab === 'people' && (
-              <div className="p-3 rounded-xl bg-[#0d0f14] border border-zinc-800/80 space-y-2.5">
+              <div className="p-3 rounded-xl br-recessed space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <label
                     htmlFor="discover-person-input"
-                    className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400"
+                    className="text-[11px] font-semibold uppercase tracking-wider text-br-ink-2"
                   >
                     {t('discover.peopleLabel')}
                   </label>
@@ -1290,7 +1290,7 @@ export function DiscoverLibrary({
                         setSelectedPeople([]);
                         setPersonRole('any');
                       }}
-                      className="text-[11px] text-amber-400 hover:text-amber-300 cursor-pointer"
+                      className="text-[11px] text-br-cyan-text hover:underline cursor-pointer"
                     >
                       {t('discover.peopleClearAll', {
                         count: selectedPeople.length,
@@ -1309,7 +1309,7 @@ export function DiscoverLibrary({
                       {selectedPeople.map((person) => (
                         <span
                           key={person.id}
-                          className="inline-flex items-center gap-1.5 pl-1 pr-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/40 text-xs font-medium text-amber-200"
+                          className="inline-flex items-center gap-1.5 pl-1 pr-2 py-0.5 rounded-full bg-br-cyan-soft border border-br-cyan-line text-xs font-medium text-br-cyan-text"
                         >
                           {person.imageUrl && !brokenAvatarIds.has(person.id) ? (
                             <img
@@ -1320,11 +1320,11 @@ export function DiscoverLibrary({
                                   new Set(prev).add(person.id),
                                 )
                               }
-                              className="w-5 h-5 rounded-full object-cover shrink-0 border border-amber-500/30"
+                              className="w-5 h-5 rounded-full object-cover shrink-0 border border-br-cyan-line"
                             />
                           ) : (
-                            <span className="w-5 h-5 rounded-full bg-amber-500/20 flex items-center justify-center shrink-0">
-                              <User className="w-3 h-3 text-amber-300" />
+                            <span className="w-5 h-5 rounded-full bg-br-cyan-soft-hover flex items-center justify-center shrink-0">
+                              <User className="w-3 h-3 text-br-cyan-text" />
                             </span>
                           )}
                           <span>{person.name}</span>
@@ -1332,7 +1332,7 @@ export function DiscoverLibrary({
                             type="button"
                             aria-label={`Remove ${person.name}`}
                             onClick={() => removeSelectedPerson(person.name)}
-                            className="w-6 h-6 flex items-center justify-center rounded-full hover:bg-amber-500/25 text-amber-300 cursor-pointer"
+                            className="w-6 h-6 flex items-center justify-center rounded-full hover:bg-br-cyan-soft-hover text-br-cyan-text cursor-pointer"
                           >
                             <X className="w-3.5 h-3.5" />
                           </button>
@@ -1340,7 +1340,7 @@ export function DiscoverLibrary({
                       ))}
                     </div>
                     {selectedPeople.length > 1 && (
-                      <p className="text-[11px] text-zinc-500">
+                      <p className="text-[11px] text-br-ink-3">
                         {t('discover.peopleMultiHint', {
                           count: selectedPeople.length,
                         })}
@@ -1351,7 +1351,7 @@ export function DiscoverLibrary({
 
                 <div className="flex flex-col sm:flex-row gap-2">
                   <div className="relative flex-1 min-w-0">
-                    <Search className="w-3.5 h-3.5 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <Search className="w-3.5 h-3.5 text-br-ink-3 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
                       id="discover-person-input"
                       type="text"
@@ -1376,7 +1376,7 @@ export function DiscoverLibrary({
                         }
                       }}
                       placeholder={t('discover.peoplePlaceholder')}
-                      className="w-full min-h-10 pl-8 pr-9 py-1.5 bg-[#161922] border border-zinc-800 rounded-lg text-base sm:text-xs text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-amber-500/70"
+                      className="w-full min-h-10 pl-8 pr-9 py-1.5 br-input rounded-lg text-base sm:text-xs placeholder:text-br-ink-3"
                     />
                     {personInput && (
                       <button
@@ -1386,7 +1386,7 @@ export function DiscoverLibrary({
                           setPersonInput('');
                           setDebouncedPersonQuery('');
                         }}
-                        className="absolute right-1.5 top-1/2 -translate-y-1/2 w-7 h-7 flex items-center justify-center rounded-md text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 cursor-pointer"
+                        className="absolute right-1.5 top-1/2 -translate-y-1/2 w-7 h-7 flex items-center justify-center rounded-md text-br-ink-2 hover:text-br-ink hover:bg-br-overlay cursor-pointer"
                       >
                         <X className="w-3.5 h-3.5" />
                       </button>
@@ -1396,7 +1396,7 @@ export function DiscoverLibrary({
                   <div
                     role="group"
                     aria-label="Person role"
-                    className="grid grid-cols-2 sm:inline-flex gap-1 sm:gap-0 p-1 sm:p-0.5 bg-[#161922] rounded-lg border border-zinc-800 shrink-0"
+                    className="grid grid-cols-2 sm:inline-flex gap-1 sm:gap-0 p-1 sm:p-0.5 bg-br-surface rounded-lg border border-br-line shrink-0"
                   >
                     {PERSON_ROLES.map((role) => {
                       const active = personRole === role.id;
@@ -1408,8 +1408,8 @@ export function DiscoverLibrary({
                           onClick={() => setPersonRole(role.id)}
                           className={`min-h-8 px-2.5 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer ${
                             active
-                              ? 'bg-amber-500/20 text-amber-300'
-                              : 'text-zinc-400 hover:text-zinc-200'
+                              ? 'bg-br-cyan-soft text-br-cyan-text'
+                              : 'text-br-ink-2 hover:text-br-ink'
                           }`}
                         >
                           {t(role.labelKey)}
@@ -1427,8 +1427,8 @@ export function DiscoverLibrary({
                   >
                     {peopleLookupQuery.isFetching &&
                     !(peopleLookupQuery.data?.people?.length) ? (
-                      <div className="flex items-center gap-2 text-xs text-zinc-400 py-1.5 px-2">
-                        <Loader2 className="w-3.5 h-3.5 animate-spin text-amber-400" />
+                      <div className="flex items-center gap-2 text-xs text-br-ink-2 py-1.5 px-2">
+                        <Loader2 className="w-3.5 h-3.5 animate-spin text-br-cyan-text" />
                         <span>{t('discover.peopleSearching')}</span>
                       </div>
                     ) : peopleLookupQuery.data?.people &&
@@ -1451,8 +1451,8 @@ export function DiscoverLibrary({
                               }
                               className={`flex items-center gap-2.5 p-2 rounded-xl border text-left transition-all cursor-pointer ${
                                 isSelected
-                                  ? 'bg-amber-500/15 border-amber-500/50 text-amber-100'
-                                  : 'bg-[#161922] border-zinc-800 hover:border-amber-500/40 hover:bg-[#1a1e29] text-zinc-100'
+                                  ? 'bg-br-cyan-soft border-br-cyan-line text-br-ink'
+                                  : 'bg-br-surface border-br-line hover:border-br-cyan-line hover:bg-br-raised text-br-ink'
                               }`}
                             >
                               {profile.imageUrl &&
@@ -1465,11 +1465,11 @@ export function DiscoverLibrary({
                                       new Set(prev).add(profile.id),
                                     )
                                   }
-                                  className="w-9 h-9 rounded-full object-cover shrink-0 border border-zinc-700"
+                                  className="w-9 h-9 rounded-full object-cover shrink-0 border border-br-line-strong"
                                 />
                               ) : (
-                                <div className="w-9 h-9 rounded-full bg-zinc-800 border border-zinc-700 flex items-center justify-center shrink-0">
-                                  <User className="w-4 h-4 text-zinc-400" />
+                                <div className="w-9 h-9 rounded-full bg-br-raised border border-br-line flex items-center justify-center shrink-0">
+                                  <User className="w-4 h-4 text-br-ink-2" />
                                 </div>
                               )}
                               <div className="min-w-0 flex-1">
@@ -1477,7 +1477,7 @@ export function DiscoverLibrary({
                                   {profile.name}
                                 </div>
                                 {profile.knownFor && (
-                                  <div className="text-[11px] text-zinc-400 truncate">
+                                  <div className="text-[11px] text-br-ink-2 truncate">
                                     {profile.knownFor}
                                   </div>
                                 )}
@@ -1485,8 +1485,8 @@ export function DiscoverLibrary({
                               <span
                                 className={`shrink-0 inline-flex items-center justify-center w-6 h-6 rounded-full text-[11px] font-semibold ${
                                   isSelected
-                                    ? 'bg-amber-500/25 text-amber-300'
-                                    : 'bg-zinc-800 text-zinc-400'
+                                    ? 'bg-br-cyan-soft-hover text-br-cyan-text'
+                                    : 'bg-br-overlay text-br-ink-2'
                                 }`}
                               >
                                 {isSelected ? (
@@ -1501,7 +1501,7 @@ export function DiscoverLibrary({
                       </div>
                     ) : !peopleLookupQuery.isFetching &&
                       debouncedPersonQuery.length >= 2 ? (
-                      <div className="flex flex-wrap items-center justify-between gap-2 px-2 py-1.5 rounded-lg bg-[#161922] border border-zinc-800/80 text-xs text-zinc-400">
+                      <div className="flex flex-wrap items-center justify-between gap-2 px-2 py-1.5 rounded-lg bg-br-surface border border-br-line text-xs text-br-ink-2">
                         <span>
                           {t('discover.peopleNoMatches', {
                             query: personInput.trim(),
@@ -1516,7 +1516,7 @@ export function DiscoverLibrary({
                               source: 'imdb',
                             })
                           }
-                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-300 hover:bg-amber-500/25 font-medium cursor-pointer"
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-br-cyan-soft text-br-cyan-text hover:bg-br-cyan-soft-hover font-medium cursor-pointer"
                         >
                           <Plus className="w-3 h-3" />
                           {t('discover.peopleAddCustom', {
@@ -1532,9 +1532,9 @@ export function DiscoverLibrary({
 
             {/* Tab 3: Awards */}
             {activeFilterTab === 'awards' && (
-              <div className="p-3 rounded-xl bg-[#0d0f14] border border-zinc-800/80 space-y-2">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400 flex items-center gap-1.5">
-                  <Award className="w-3.5 h-3.5 text-amber-400" />
+              <div className="p-3 rounded-xl br-recessed space-y-2">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-br-ink-2 flex items-center gap-1.5">
+                  <Award className="w-3.5 h-3.5 text-br-gold-text" />
                   {t('discover.awardsLabel')}
                 </span>
                 <div className="flex flex-wrap gap-1.5">
@@ -1552,8 +1552,8 @@ export function DiscoverLibrary({
                         }
                         className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium transition-all cursor-pointer border ${
                           active
-                            ? 'bg-amber-500/20 text-amber-300 border-amber-500/50 shadow-sm'
-                            : 'bg-[#161922] text-zinc-400 border-zinc-800 hover:text-zinc-200 hover:border-zinc-700'
+                            ? 'bg-br-gold-soft text-br-gold-text border-br-gold-line shadow-sm'
+                            : 'bg-br-surface text-br-ink-2 border-br-line hover:text-br-ink hover:border-br-line-strong'
                         }`}
                       >
                         <span>🏆</span>
@@ -1569,8 +1569,8 @@ export function DiscoverLibrary({
             {activeFilterTab === 'more' && (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
                 {/* Release Year */}
-                <div className="p-3 rounded-xl bg-[#0d0f14] border border-zinc-800/80 space-y-2">
-                  <label className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400 block">
+                <div className="p-3 rounded-xl br-recessed space-y-2">
+                  <label className="text-[11px] font-semibold uppercase tracking-wider text-br-ink-2 block">
                     {t('discover.releaseYear')}
                   </label>
                   <div className="flex items-center gap-2">
@@ -1583,9 +1583,9 @@ export function DiscoverLibrary({
                       placeholder={t('discover.yearFrom')}
                       value={yearFromInput}
                       onChange={(e) => setYearFromInput(e.target.value)}
-                      className="w-full min-h-9 px-2.5 py-1.5 bg-[#161922] border border-zinc-800 rounded-lg text-base sm:text-xs text-zinc-100 placeholder:text-zinc-600"
+                      className="w-full min-h-9 px-2.5 py-1.5 br-input rounded-lg text-base sm:text-xs placeholder:text-br-ink-3"
                     />
-                    <span className="text-zinc-600 text-xs">–</span>
+                    <span className="text-br-ink-3 text-xs">–</span>
                     <input
                       type="number"
                       inputMode="numeric"
@@ -1595,7 +1595,7 @@ export function DiscoverLibrary({
                       placeholder={t('discover.yearTo')}
                       value={yearToInput}
                       onChange={(e) => setYearToInput(e.target.value)}
-                      className="w-full min-h-9 px-2.5 py-1.5 bg-[#161922] border border-zinc-800 rounded-lg text-base sm:text-xs text-zinc-100 placeholder:text-zinc-600"
+                      className="w-full min-h-9 px-2.5 py-1.5 br-input rounded-lg text-base sm:text-xs placeholder:text-br-ink-3"
                     />
                   </div>
                   <div className="flex flex-wrap gap-1.5">
@@ -1609,8 +1609,8 @@ export function DiscoverLibrary({
                           onClick={() => applyDecade(dec.from, dec.to)}
                           className={`min-h-7 px-2.5 py-1 rounded-md text-[11px] font-medium cursor-pointer border ${
                             active
-                              ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
-                              : 'bg-[#161922] text-zinc-400 border-zinc-800 hover:text-zinc-200'
+                              ? 'bg-br-cyan-soft text-br-cyan-text border-br-cyan-line'
+                              : 'bg-br-surface text-br-ink-2 border-br-line hover:text-br-ink'
                           }`}
                         >
                           {dec.label === 'Classic'
@@ -1623,9 +1623,9 @@ export function DiscoverLibrary({
                 </div>
 
                 {/* Min IMDb Rating */}
-                <div className="p-3 rounded-xl bg-[#0d0f14] border border-zinc-800/80 space-y-2">
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400 flex items-center gap-1">
-                    <Star className="w-3 h-3 text-amber-400" />
+                <div className="p-3 rounded-xl br-recessed space-y-2">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-br-ink-2 flex items-center gap-1">
+                    <Star className="w-3 h-3 text-br-gold" />
                     {t('discover.minRating')}
                   </span>
                   <div className="flex flex-wrap gap-1.5">
@@ -1638,8 +1638,8 @@ export function DiscoverLibrary({
                           onClick={() => setMinRating(opt.value)}
                           className={`min-h-8 px-2.5 py-1 rounded-lg text-xs font-medium cursor-pointer border ${
                             active
-                              ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
-                              : 'bg-[#161922] text-zinc-400 border-zinc-800 hover:text-zinc-200'
+                              ? 'bg-br-gold-soft text-br-gold-text border-br-gold-line'
+                              : 'bg-br-surface text-br-ink-2 border-br-line hover:text-br-ink'
                           }`}
                         >
                           {opt.value === 0 ? t('discover.ratingAny') : opt.label}
@@ -1650,9 +1650,9 @@ export function DiscoverLibrary({
                 </div>
 
                 {/* Duration Presets */}
-                <div className="p-3 rounded-xl bg-[#0d0f14] border border-zinc-800/80 space-y-2">
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400 flex items-center gap-1">
-                    <Clock className="w-3 h-3 text-amber-400" />
+                <div className="p-3 rounded-xl br-recessed space-y-2">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-br-ink-2 flex items-center gap-1">
+                    <Clock className="w-3 h-3 text-br-cyan-text" />
                     {t('discover.duration')}
                   </span>
                   <div className="flex flex-wrap gap-1.5">
@@ -1666,8 +1666,8 @@ export function DiscoverLibrary({
                           onClick={() => applyDurationPreset(opt.min, opt.max)}
                           className={`min-h-8 px-2.5 py-1 rounded-lg text-xs font-medium cursor-pointer border ${
                             active
-                              ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
-                              : 'bg-[#161922] text-zinc-400 border-zinc-800 hover:text-zinc-200'
+                              ? 'bg-br-cyan-soft text-br-cyan-text border-br-cyan-line'
+                              : 'bg-br-surface text-br-ink-2 border-br-line hover:text-br-ink'
                           }`}
                         >
                           {t(opt.labelKey)}
@@ -1678,12 +1678,12 @@ export function DiscoverLibrary({
                 </div>
 
                 {/* Origin Country */}
-                <div className="p-3 rounded-xl bg-[#0d0f14] border border-zinc-800/80 space-y-2">
+                <div className="p-3 rounded-xl br-recessed space-y-2">
                   <label
                     htmlFor="discover-country"
-                    className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400 flex items-center gap-1"
+                    className="text-[11px] font-semibold uppercase tracking-wider text-br-ink-2 flex items-center gap-1"
                   >
-                    <Globe className="w-3 h-3 text-amber-400" />
+                    <Globe className="w-3 h-3 text-br-cyan-text" />
                     {t('discover.originCountry')}
                   </label>
                   <select
@@ -1700,7 +1700,7 @@ export function DiscoverLibrary({
                         setOriginCountry(e.target.value);
                       }
                     }}
-                    className="w-full min-h-9 px-2.5 py-1.5 bg-[#161922] border border-zinc-800 rounded-lg text-base sm:text-xs text-zinc-100"
+                    className="w-full min-h-9 px-2.5 py-1.5 br-input rounded-lg text-base sm:text-xs"
                   >
                     <option value="">{t('discover.countryAny')}</option>
                     {COUNTRY_PRESETS.filter(Boolean).map((c) => (
@@ -1721,7 +1721,7 @@ export function DiscoverLibrary({
       </div>
 
       {/* Status / Count Bar */}
-      <div className="flex items-center justify-between px-1 text-xs text-zinc-400">
+      <div className="flex items-center justify-between px-1 text-xs text-br-ink-2">
         <span>
           {isLoadingInitial
             ? t('discover.loadingCatalog')
@@ -1733,7 +1733,7 @@ export function DiscoverLibrary({
             : ''}
         </span>
         {isRefreshingPage1 && !isLoadingInitial && (
-          <span className="inline-flex items-center gap-1.5 text-amber-400">
+          <span className="inline-flex items-center gap-1.5 text-br-cyan-text">
             <Loader2 className="w-3.5 h-3.5 animate-spin" />
             {t('discover.updating')}
           </span>
@@ -1744,7 +1744,7 @@ export function DiscoverLibrary({
       {(actionError || discoverQuery.error) && (
         <div
           role="alert"
-          className="px-4 py-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs text-rose-200 flex items-center justify-between"
+          className="px-4 py-3 rounded-xl bg-br-danger-soft border border-br-danger-line text-xs text-br-danger-text flex items-center justify-between"
         >
           <span>
             {actionError ??
@@ -1758,7 +1758,7 @@ export function DiscoverLibrary({
               setActionError(null);
               void discoverQuery.refetch();
             }}
-            className="px-2.5 py-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 font-semibold cursor-pointer"
+            className="px-2.5 py-1 rounded-lg bg-br-danger-soft-hover hover:bg-br-danger/30 border border-br-danger-line font-semibold cursor-pointer"
           >
             Retry
           </button>
@@ -1774,14 +1774,14 @@ export function DiscoverLibrary({
           {Array.from({ length: 9 }).map((_, idx) => (
             <div
               key={idx}
-              className="rounded-2xl bg-[#161922] border border-zinc-800/80 p-3.5 flex gap-3.5"
+              className="rounded-2xl br-panel p-3.5 flex gap-3.5"
             >
-              <div className="w-24 h-36 rounded-xl bg-zinc-800/80 shrink-0" />
+              <div className="w-24 h-36 rounded-xl bg-br-raised shrink-0" />
               <div className="flex-1 space-y-2.5 py-1">
-                <div className="h-4 w-3/4 rounded bg-zinc-800/80" />
-                <div className="h-3 w-1/2 rounded bg-zinc-800/60" />
-                <div className="h-3 w-full rounded bg-zinc-800/40" />
-                <div className="h-3 w-5/6 rounded bg-zinc-800/40" />
+                <div className="h-4 w-3/4 rounded bg-br-raised" />
+                <div className="h-3 w-1/2 rounded bg-br-raised/70" />
+                <div className="h-3 w-full rounded bg-br-raised/50" />
+                <div className="h-3 w-5/6 rounded bg-br-raised/50" />
               </div>
             </div>
           ))}
@@ -1790,11 +1790,11 @@ export function DiscoverLibrary({
 
       {/* Empty State */}
       {!isLoadingInitial && visibleItems.length === 0 && (
-        <div className="rounded-2xl bg-[#161922] border border-zinc-800 p-10 text-center space-y-3">
-          <p className="text-sm font-medium text-zinc-200">
+        <div className="rounded-2xl br-panel p-10 text-center space-y-3">
+          <p className="text-sm font-medium text-br-ink">
             {t('discover.emptyTitle')}
           </p>
-          <p className="text-xs text-zinc-500 max-w-md mx-auto">
+          <p className="text-xs text-br-ink-2 max-w-md mx-auto">
             {t('discover.emptyDesc')}
           </p>
           <div className="flex items-center justify-center gap-2 pt-1">
@@ -1807,7 +1807,7 @@ export function DiscoverLibrary({
                 page: prev.sig === filterSignature ? prev.page + 1 : 2,
               }))
             }
-                className="px-4 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 text-xs font-semibold cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-br-cyan-soft hover:bg-br-cyan-soft-hover text-br-cyan-text border border-br-cyan-line text-xs font-semibold cursor-pointer"
               >
                 {t('discover.scanDeeper')}
               </button>
@@ -1815,7 +1815,7 @@ export function DiscoverLibrary({
             <button
               type="button"
               onClick={resetAllFilters}
-              className="px-4 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-semibold cursor-pointer"
+              className="px-4 py-2 rounded-xl br-btn-secondary text-xs font-semibold cursor-pointer"
             >
               {t('discover.resetAllBtn')}
             </button>
@@ -1849,13 +1849,13 @@ export function DiscoverLibrary({
                   if ((e.target as HTMLElement).closest('a, button')) return;
                   setDetailItem(item);
                 }}
-                className="group rounded-2xl bg-[#161922] hover:bg-[#191d28] border border-zinc-800/90 hover:border-amber-500/40 p-3.5 flex flex-col justify-between gap-3 transition-all shadow-sm cursor-pointer"
+                className="group rounded-2xl br-card p-3.5 flex flex-col justify-between gap-3 cursor-pointer"
               >
                 <div className="flex gap-3.5">
                   <button
                     type="button"
                     onClick={() => setDetailItem(item)}
-                    className="relative shrink-0 rounded-xl overflow-hidden focus:outline-none focus:ring-2 focus:ring-amber-500 cursor-pointer self-start"
+                    className="relative shrink-0 rounded-xl overflow-hidden br-focus cursor-pointer self-start"
                     aria-label={`View details for ${item.title}`}
                   >
                     <MediaPoster
@@ -1867,8 +1867,8 @@ export function DiscoverLibrary({
                       className="w-24 h-36 rounded-xl"
                     />
                     {item.imdbRating !== undefined && (
-                      <span className="absolute top-1.5 left-1.5 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-black/80 backdrop-blur-sm text-[10px] font-bold text-amber-300 border border-amber-500/30">
-                        <Star className="w-2.5 h-2.5 fill-amber-400 text-amber-400" />
+                      <span className="absolute top-1.5 left-1.5 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-[#06090f]/85 backdrop-blur-sm text-[10px] font-bold text-br-gold-text border border-br-gold-line">
+                        <Star className="w-2.5 h-2.5 fill-br-gold text-br-gold" />
                         {item.imdbRating.toFixed(1)}
                       </span>
                     )}
@@ -1879,8 +1879,8 @@ export function DiscoverLibrary({
                       <span
                         className={`px-1.5 py-0.5 rounded text-[9px] uppercase font-bold tracking-wider ${
                           item.mediaType === 'series'
-                            ? 'bg-indigo-500/15 text-indigo-300 border border-indigo-500/25'
-                            : 'bg-amber-500/15 text-amber-300 border border-amber-500/25'
+                            ? 'bg-br-cyan-soft text-br-cyan-text border border-br-cyan-line'
+                            : 'bg-br-red-soft text-br-red-text border border-br-red-line'
                         }`}
                       >
                         {item.mediaType === 'series'
@@ -1888,12 +1888,12 @@ export function DiscoverLibrary({
                           : t('common.movie')}
                       </span>
                       {item.year && (
-                        <span className="text-[11px] font-medium text-zinc-400">
+                        <span className="text-[11px] font-medium text-br-ink-2">
                           {item.year}
                         </span>
                       )}
                       {item.runtimeMinutes && (
-                        <span className="text-[11px] text-zinc-500">
+                        <span className="text-[11px] text-br-ink-3">
                           · {item.runtimeMinutes}m
                         </span>
                       )}
@@ -1904,13 +1904,13 @@ export function DiscoverLibrary({
                       onClick={() => setDetailItem(item)}
                       className="text-left block w-full cursor-pointer"
                     >
-                      <h3 className="text-sm font-bold text-zinc-100 group-hover:text-amber-200 transition-colors line-clamp-2 leading-snug">
+                      <h3 className="text-sm font-bold text-br-ink group-hover:text-br-cyan-text transition-colors line-clamp-2 leading-snug">
                         {item.title}
                       </h3>
                     </button>
 
                     {item.awardsSummary?.highlight && (
-                      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-amber-500/10 border border-amber-500/25 text-[10px] font-semibold text-amber-300">
+                      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-br-gold-soft border border-br-gold-line text-[10px] font-semibold text-br-gold-text">
                         🏆 {item.awardsSummary.highlight}
                       </span>
                     )}
@@ -1920,7 +1920,7 @@ export function DiscoverLibrary({
                         {item.genres.slice(0, 3).map((g) => (
                           <span
                             key={g}
-                            className="px-1.5 py-0.5 rounded bg-[#0d0f14] border border-zinc-800 text-[10px] text-zinc-400"
+                            className="px-1.5 py-0.5 rounded bg-br-base border border-br-line-subtle text-[10px] text-br-ink-2"
                           >
                             {formatGenre(g)}
                           </span>
@@ -1929,11 +1929,11 @@ export function DiscoverLibrary({
                     )}
 
                     {item.overview ? (
-                      <p className="text-xs text-zinc-400 line-clamp-3 leading-relaxed">
+                      <p className="text-xs text-br-ink-2 line-clamp-3 leading-relaxed">
                         {item.overview}
                       </p>
                     ) : (
-                      <p className="text-[11px] text-zinc-600 italic">
+                      <p className="text-[11px] text-br-ink-3 italic">
                         {t('discover.tapDetails')}
                       </p>
                     )}
@@ -1941,14 +1941,14 @@ export function DiscoverLibrary({
                 </div>
 
                 {/* Card Footer Actions */}
-                <div className="pt-2.5 border-t border-zinc-800/70 flex flex-wrap items-center justify-between gap-2">
+                <div className="pt-2.5 border-t border-br-line-subtle flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5">
                     <a
                       href={trailerHref}
                       target="_blank"
                       rel="noopener noreferrer"
                       onClick={(e) => e.stopPropagation()}
-                      className="min-h-9 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl sm:rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/25 text-xs sm:text-[11px] font-semibold whitespace-nowrap transition-colors"
+                      className="min-h-9 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl sm:rounded-lg bg-br-red-soft hover:bg-br-red-soft-hover text-br-red-text border border-br-red-line text-xs sm:text-[11px] font-semibold whitespace-nowrap transition-colors"
                     >
                       <Play className="w-3 h-3 fill-current shrink-0" />
                       {t('discover.trailer')}
@@ -1959,7 +1959,7 @@ export function DiscoverLibrary({
                         e.stopPropagation();
                         setDetailItem(item);
                       }}
-                      className="min-h-9 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl sm:rounded-lg bg-[#0d0f14] hover:bg-zinc-800 text-zinc-300 border border-zinc-800 text-xs sm:text-[11px] font-medium whitespace-nowrap transition-colors cursor-pointer"
+                      className="min-h-9 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl sm:rounded-lg br-recessed hover:bg-br-overlay text-br-ink-2 hover:text-br-ink text-xs sm:text-[11px] font-medium whitespace-nowrap transition-colors cursor-pointer"
                     >
                       <Info className="w-3 h-3 shrink-0" />
                       {t('common.details')}
@@ -1968,7 +1968,7 @@ export function DiscoverLibrary({
 
                   {queueStatus === 'queued' ? (
                     <div className="flex items-center gap-1.5">
-                      <span className="min-h-9 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl sm:rounded-lg bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-xs sm:text-[11px] font-semibold whitespace-nowrap">
+                      <span className="min-h-9 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl sm:rounded-lg bg-br-success-soft text-br-success-text border border-br-success-line text-xs sm:text-[11px] font-semibold whitespace-nowrap">
                         <Check className="w-3.5 h-3.5 shrink-0" />
                         {t('discover.inQueue')}
                       </span>
@@ -1982,7 +1982,7 @@ export function DiscoverLibrary({
                             e.stopPropagation();
                             void handleRemoveFromQueue(item);
                           }}
-                          className="w-9 h-9 sm:w-auto sm:h-auto sm:p-1.5 inline-flex items-center justify-center rounded-xl sm:rounded-lg bg-rose-500/10 hover:bg-rose-500/25 active:scale-95 disabled:opacity-60 text-rose-300 border border-rose-500/25 transition-all cursor-pointer"
+                          className="w-9 h-9 sm:w-auto sm:h-auto sm:p-1.5 inline-flex items-center justify-center rounded-xl sm:rounded-lg br-recessed hover:bg-br-danger-soft active:scale-95 disabled:opacity-60 text-br-ink-3 hover:text-br-danger-text hover:border-br-danger-line transition-all cursor-pointer"
                         >
                           {isRemoving ? (
                             <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -1993,7 +1993,7 @@ export function DiscoverLibrary({
                       )}
                     </div>
                   ) : queueStatus === 'completed' ? (
-                    <span className="min-h-9 inline-flex items-center gap-1 px-3 py-1.5 rounded-xl sm:rounded-lg bg-indigo-500/15 text-indigo-300 border border-indigo-500/30 text-xs sm:text-[11px] font-semibold whitespace-nowrap">
+                    <span className="min-h-9 inline-flex items-center gap-1 px-3 py-1.5 rounded-xl sm:rounded-lg bg-br-cyan-soft text-br-cyan-text border border-br-cyan-line text-xs sm:text-[11px] font-semibold whitespace-nowrap">
                       <Check className="w-3.5 h-3.5 shrink-0" />
                       {t('discover.watched')}
                     </span>
@@ -2005,7 +2005,7 @@ export function DiscoverLibrary({
                         e.stopPropagation();
                         void handleAddToQueue(item);
                       }}
-                      className="min-h-9 inline-flex items-center gap-1 px-3.5 py-1.5 rounded-xl sm:rounded-lg bg-amber-500 hover:bg-amber-400 active:scale-95 disabled:opacity-60 text-zinc-950 font-semibold text-xs sm:text-[11px] whitespace-nowrap transition-all cursor-pointer"
+                      className="min-h-9 inline-flex items-center gap-1 px-3.5 py-1.5 rounded-xl sm:rounded-lg br-btn-primary active:scale-95 disabled:opacity-60 font-semibold text-xs sm:text-[11px] whitespace-nowrap cursor-pointer"
                     >
                       {isAdding ? (
                         <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
@@ -2034,11 +2034,11 @@ export function DiscoverLibrary({
                 page: prev.sig === filterSignature ? prev.page + 1 : 2,
               }))
             }
-            className="w-full sm:w-auto min-h-11 inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl bg-[#161922] hover:bg-zinc-800 active:scale-[0.99] border border-zinc-700 text-xs font-semibold text-zinc-100 disabled:opacity-60 transition-all cursor-pointer"
+            className="w-full sm:w-auto min-h-11 inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl br-btn-secondary active:scale-[0.99] text-xs font-semibold disabled:opacity-60 cursor-pointer"
           >
             {isLoadingMore ? (
               <>
-                <Loader2 className="w-4 h-4 animate-spin text-amber-400" />
+                <Loader2 className="w-4 h-4 animate-spin text-br-cyan-text" />
                 {t('discover.loadingMore')}
               </>
             ) : (

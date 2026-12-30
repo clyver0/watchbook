@@ -15,20 +15,7 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import {
-  addMonths,
-  eachDayOfInterval,
-  endOfMonth,
-  endOfWeek,
-  format,
-  isSameMonth,
-  isToday,
-  isTomorrow,
-  parseISO,
-  startOfMonth,
-  startOfWeek,
-  subMonths,
-} from 'date-fns';
+import { isToday, isTomorrow, parseISO } from 'date-fns';
 import {
   AlertTriangle,
   ArrowDown,
@@ -38,8 +25,6 @@ import {
   CalendarOff,
   Check,
   CheckCircle2,
-  ChevronLeft,
-  ChevronRight,
   Clock,
   Film,
   GripVertical,
@@ -52,15 +37,20 @@ import {
   X,
 } from 'lucide-react';
 import {
+  analyzeEpisodeConfirmation,
   buildWatchSchedule,
   DEFAULT_SCHEDULE_PREFS,
+  formatEpisodeCode,
   getLocalIsoDate,
+  getRemainingUnwatchedEpisodes,
+  hasActiveScheduleRoutine,
   isSeriesCaughtUp,
   type EpisodePointer,
   type ScheduledSlot,
   type SchedulePrefs,
   type UpdateWatchItemRequest,
   type WatchItem,
+  type WatchSchedulePlan,
   type WeekdayKey,
 } from '@watchbook/shared';
 import { useI18n } from '../context/I18nContext';
@@ -75,13 +65,25 @@ import {
   getEpisodeStatusBadge,
 } from '../lib/mediaHelpers';
 import { MediaPoster } from './MediaPoster';
+import { RoutineSettingsModal } from './RoutineSettingsModal';
+import {
+  WatchConfirmModal,
+  type WatchConfirmRequest,
+} from './WatchConfirmModal';
 
 interface ScheduleCalendarProps {
   teamId: string;
   activeItems: WatchItem[];
   savedPrefs?: SchedulePrefs;
+  plan?: WatchSchedulePlan;
   isBusy?: boolean;
   hideEmptyQueueCard?: boolean;
+  hideHeaderRoutineButton?: boolean;
+  hideUnscheduledListOnDesktop?: boolean;
+  hoveredItemId?: string | null;
+  onHoverItem?: (itemId: string | null) => void;
+  onOpenRoutine?: () => void;
+  onRequestWatchConfirm?: (request: WatchConfirmRequest) => void;
   onSavePrefs: (prefs: SchedulePrefs) => Promise<void>;
   onMove?: (itemId: string, toPosition: number) => void;
   onComplete?: (item: WatchItem) => void;
@@ -98,7 +100,9 @@ type DeleteTarget =
   | {
       kind: 'series-episode';
       item: WatchItem;
+      episodePointer: EpisodePointer;
       episodeCode: string;
+      isoDate: string;
       confirmingSeries: boolean;
     }
   | {
@@ -120,18 +124,6 @@ function formatMinutes(total: number): string {
   return `${h}h ${m}m`;
 }
 
-function formatMonthHeading(date: Date, lang: ResolvedLanguage): string {
-  try {
-    const formatted = new Intl.DateTimeFormat(lang, {
-      month: 'long',
-      year: 'numeric',
-    }).format(date);
-    return formatted.charAt(0).toUpperCase() + formatted.slice(1);
-  } catch {
-    return format(date, 'MMMM yyyy');
-  }
-}
-
 function formatDayHeading(
   iso: string,
   lang: ResolvedLanguage,
@@ -145,10 +137,6 @@ function formatDayHeading(
   } catch {
     return { primary: iso };
   }
-}
-
-function formatEpisodeCode(season: number, episode: number): string {
-  return `S${String(season).padStart(2, '0')}E${String(episode).padStart(2, '0')}`;
 }
 
 function clonePrefs(source: SchedulePrefs): SchedulePrefs {
@@ -183,21 +171,31 @@ function prunePastOverrides(
 
 interface SortableScheduleSlotProps {
   slot: ScheduledSlot;
+  dayIso: string;
   queueIndex: number;
   totalItems: number;
   isBusy: boolean;
+  isHighlighted: boolean;
+  onHoverItem?: (itemId: string | null) => void;
   onMove?: (itemId: string, toPosition: number) => void;
   onCompleteSlot: (slot: ScheduledSlot) => void;
   onOpenDetail: (item: WatchItem) => void;
   onEditItem: (item: WatchItem) => void;
-  onRequestDelete?: (item: WatchItem, ep?: EpisodePointer) => void;
+  onRequestDelete?: (
+    item: WatchItem,
+    ep?: EpisodePointer,
+    isoDate?: string,
+  ) => void;
 }
 
 function SortableScheduleSlot({
   slot,
+  dayIso,
   queueIndex,
   totalItems,
   isBusy,
+  isHighlighted,
+  onHoverItem,
   onMove,
   onCompleteSlot,
   onOpenDetail,
@@ -215,7 +213,15 @@ function SortableScheduleSlot({
 
   const style = {
     transform: CSS.Transform.toString(transform),
-    transition,
+    transition: [
+      transition,
+      'background-color 140ms ease-out',
+      'border-color 140ms ease-out',
+      'box-shadow 140ms ease-out',
+      'opacity 140ms ease-out',
+    ]
+      .filter(Boolean)
+      .join(', '),
   };
 
   const { t } = useI18n();
@@ -223,18 +229,44 @@ function SortableScheduleSlot({
   const epCode = slot.episodePointer
     ? formatEpisodeCode(slot.episodePointer.season, slot.episodePointer.episode)
     : null;
-  const completeLabel = epCode
-    ? t('calendar.markEpWatched', { code: epCode })
-    : t('calendar.markMovieCompleted');
+
+  const epAnalysis =
+    slot.mediaType === 'series' && slot.episodePointer
+      ? analyzeEpisodeConfirmation(
+          slot.item.seriesProgress,
+          slot.episodePointer,
+          slot.item.mediaInfo?.nextEpisode,
+        )
+      : null;
+
+  const hasPendingEarlier = Boolean(
+    epAnalysis &&
+      !epAnalysis.isAlreadyWatched &&
+      (epAnalysis.pendingBefore.length > 0 || epAnalysis.hasUnknownSeasonGap),
+  );
+
+  const completeAriaLabel =
+    epCode && hasPendingEarlier
+      ? t('watchConfirm.pendingBadgeTitle', {
+          code: epCode,
+          title: slot.item.title,
+        })
+      : epCode
+        ? `${t('calendar.markEpWatched', { code: epCode })} (${slot.item.title})`
+        : `${t('calendar.markMovieCompleted')} (${slot.item.title})`;
 
   return (
     <li
       ref={setNodeRef}
       style={style}
-      className={`rounded-xl bg-[#0d0f14] border transition-colors p-2.5 sm:p-3 flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-3 ${
+      onMouseEnter={() => onHoverItem?.(slot.item.id)}
+      onMouseLeave={() => onHoverItem?.(null)}
+      className={`group rounded-xl br-recessed br-recessed-hover p-2.5 sm:p-3 flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-3 ${
         isDragging
-          ? 'opacity-85 border-amber-500 shadow-xl z-20'
-          : 'border-zinc-800/80 hover:border-zinc-700/90'
+          ? 'opacity-85 border-br-cyan/60 shadow-xl z-20'
+          : isHighlighted
+            ? 'br-card-active'
+            : ''
       }`}
     >
       {/* Main Row: Drag Handle + Clickable Poster & Title + Metadata */}
@@ -244,7 +276,7 @@ function SortableScheduleSlot({
             type="button"
             aria-label={`Drag to reorder ${slot.item.title}`}
             style={{ touchAction: 'none' }}
-            className="order-3 sm:order-1 self-start sm:self-center shrink-0 w-8 h-8 sm:w-auto sm:h-auto sm:p-1 flex items-center justify-center rounded-lg text-zinc-500 hover:text-amber-400 hover:bg-zinc-800/80 cursor-grab active:cursor-grabbing"
+            className="order-3 sm:order-1 self-start sm:self-center shrink-0 w-8 h-8 sm:w-auto sm:h-auto sm:p-1 flex items-center justify-center rounded-lg text-br-ink-3 hover:text-br-cyan-text hover:bg-br-overlay cursor-grab active:cursor-grabbing"
             {...attributes}
             {...listeners}
           >
@@ -257,14 +289,14 @@ function SortableScheduleSlot({
           type="button"
           onClick={() => onOpenDetail(slot.item)}
           aria-label={t('calendar.openDetailsHint', { title: slot.item.title })}
-          className="order-1 sm:order-2 relative shrink-0 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-400/70 group cursor-pointer"
+          className="order-1 sm:order-2 relative shrink-0 rounded-lg br-focus group cursor-pointer"
         >
           {queueIndex >= 0 && (
             <span
-              className={`absolute -top-1.5 -left-1.5 z-10 w-5 h-5 rounded-md flex items-center justify-center text-[10px] font-bold ring-2 ring-[#0d0f14] ${
+              className={`absolute -top-1.5 -left-1.5 z-10 w-5 h-5 rounded-md flex items-center justify-center text-[10px] font-bold ring-2 ring-br-void ${
                 queueIndex === 0
-                  ? 'bg-amber-500 text-zinc-950'
-                  : 'bg-zinc-800 text-zinc-200'
+                  ? 'bg-br-red text-white'
+                  : 'bg-br-overlay text-br-ink'
               }`}
             >
               {queueIndex + 1}
@@ -286,33 +318,33 @@ function SortableScheduleSlot({
             <button
               type="button"
               onClick={() => onOpenDetail(slot.item)}
-              className="text-left text-sm font-semibold text-zinc-100 hover:text-amber-300 leading-snug line-clamp-2 sm:line-clamp-1 transition-colors cursor-pointer"
+              className="text-left text-sm font-semibold text-br-ink hover:text-br-cyan-text leading-snug line-clamp-2 sm:line-clamp-1 transition-colors cursor-pointer"
             >
               {slot.item.title}
             </button>
             {slot.item.year && (
-              <span className="text-[11px] text-zinc-500 shrink-0">
+              <span className="text-[11px] text-br-ink-3 shrink-0">
                 ({slot.item.year})
               </span>
             )}
             {epCode && (
-              <span className="shrink-0 px-1.5 py-0.5 rounded bg-indigo-500/15 text-indigo-300 border border-indigo-500/25 text-[10px] font-semibold">
+              <span className="shrink-0 px-1.5 py-0.5 rounded bg-br-cyan-soft text-br-cyan-text border border-br-cyan-line text-[10px] font-semibold">
                 {epCode}
               </span>
             )}
             {slot.isNewReleaseDate && (
-              <span className="shrink-0 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30 text-[10px] font-semibold">
+              <span className="shrink-0 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-br-red-soft text-br-red-text border border-br-red-line text-[10px] font-semibold">
                 <Sparkles className="w-2.5 h-2.5" /> {t('calendar.newEp')}
               </span>
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-zinc-400">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-br-ink-2">
             <span className="inline-flex items-center gap-1">
               {slot.mediaType === 'series' ? (
-                <Tv className="w-3 h-3 text-indigo-400" />
+                <Tv className="w-3 h-3 text-br-cyan-text" />
               ) : (
-                <Film className="w-3 h-3 text-amber-400" />
+                <Film className="w-3 h-3 text-br-red-text" />
               )}
               {slot.mediaType === 'series'
                 ? t('common.series')
@@ -328,13 +360,13 @@ function SortableScheduleSlot({
                   {providers.slice(0, 2).map((p) => (
                     <span
                       key={`${p.shortName}-${p.monetizationType}`}
-                      className="px-1.5 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/20 text-[10px] font-medium text-emerald-300/95"
+                      className="px-1.5 py-0.5 rounded bg-br-success-soft border border-br-success-line text-[10px] font-medium text-br-success-text"
                     >
                       {p.providerName}
                     </span>
                   ))}
                   {providers.length > 2 && (
-                    <span className="text-[10px] text-emerald-300/80">
+                    <span className="text-[10px] text-br-success-text/80">
                       +{providers.length - 2}
                     </span>
                   )}
@@ -344,7 +376,7 @@ function SortableScheduleSlot({
           </div>
 
           {slot.item.notes && (
-            <p className="text-xs text-zinc-500 line-clamp-1">
+            <p className="text-xs text-br-ink-3 line-clamp-1">
               {slot.item.notes}
             </p>
           )}
@@ -352,7 +384,7 @@ function SortableScheduleSlot({
       </div>
 
       {/* Action Toolbar: Reorder + Complete + Edit + Safe Delete */}
-      <div className="shrink-0 flex items-center justify-between sm:justify-end gap-1.5 sm:gap-1 pt-2 border-t border-zinc-800/70 sm:border-0 sm:pt-0">
+      <div className="shrink-0 flex items-center justify-between sm:justify-end gap-1.5 sm:gap-1 pt-2 border-t border-br-line-subtle sm:border-0 sm:pt-0">
         {onMove && queueIndex >= 0 && (
           <div className="flex items-center gap-1">
             {queueIndex > 0 && (
@@ -363,7 +395,7 @@ function SortableScheduleSlot({
                   aria-label={`Move ${slot.item.title} to top`}
                   title="Move to Top"
                   onClick={() => onMove(slot.item.id, 0)}
-                  className="w-8 h-8 sm:w-auto sm:h-auto sm:p-1.5 flex items-center justify-center rounded-lg bg-[#161922] sm:bg-transparent border border-zinc-800/80 sm:border-0 text-zinc-400 hover:text-amber-300 hover:bg-zinc-800 active:scale-95 disabled:opacity-40 transition-all cursor-pointer"
+                  className="w-8 h-8 sm:w-auto sm:h-auto sm:p-1.5 flex items-center justify-center rounded-lg bg-br-surface sm:bg-transparent border border-br-line sm:border-0 text-br-ink-2 hover:text-br-cyan-text hover:bg-br-overlay active:scale-95 disabled:opacity-40 transition-all cursor-pointer"
                 >
                   <ArrowUpToLine className="w-3.5 h-3.5" />
                 </button>
@@ -373,7 +405,7 @@ function SortableScheduleSlot({
                   aria-label={`Move ${slot.item.title} up`}
                   title="Move Up"
                   onClick={() => onMove(slot.item.id, queueIndex - 1)}
-                  className="w-8 h-8 sm:w-auto sm:h-auto sm:p-1.5 flex items-center justify-center rounded-lg bg-[#161922] sm:bg-transparent border border-zinc-800/80 sm:border-0 text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 active:scale-95 disabled:opacity-40 transition-all cursor-pointer"
+                  className="w-8 h-8 sm:w-auto sm:h-auto sm:p-1.5 flex items-center justify-center rounded-lg bg-br-surface sm:bg-transparent border border-br-line sm:border-0 text-br-ink-2 hover:text-br-ink hover:bg-br-overlay active:scale-95 disabled:opacity-40 transition-all cursor-pointer"
                 >
                   <ArrowUp className="w-3.5 h-3.5" />
                 </button>
@@ -387,7 +419,7 @@ function SortableScheduleSlot({
                 aria-label={`Move ${slot.item.title} down`}
                 title="Move Down"
                 onClick={() => onMove(slot.item.id, queueIndex + 1)}
-                className="w-8 h-8 sm:w-auto sm:h-auto sm:p-1.5 flex items-center justify-center rounded-lg bg-[#161922] sm:bg-transparent border border-zinc-800/80 sm:border-0 text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 active:scale-95 disabled:opacity-40 transition-all cursor-pointer"
+                className="w-8 h-8 sm:w-auto sm:h-auto sm:p-1.5 flex items-center justify-center rounded-lg bg-br-surface sm:bg-transparent border border-br-line sm:border-0 text-br-ink-2 hover:text-br-ink hover:bg-br-overlay active:scale-95 disabled:opacity-40 transition-all cursor-pointer"
               >
                 <ArrowDown className="w-3.5 h-3.5" />
               </button>
@@ -399,10 +431,14 @@ function SortableScheduleSlot({
           <button
             type="button"
             disabled={isBusy}
-            aria-label={`${completeLabel} (${slot.item.title})`}
-            title={completeLabel}
+            aria-label={completeAriaLabel}
+            title={completeAriaLabel}
             onClick={() => onCompleteSlot(slot)}
-            className="w-8 h-8 sm:w-auto sm:h-auto sm:p-1.5 flex items-center justify-center rounded-lg bg-emerald-500/10 sm:bg-transparent border border-emerald-500/25 sm:border-0 text-emerald-300 sm:text-zinc-400 hover:text-emerald-300 sm:hover:text-emerald-400 hover:bg-emerald-500/20 sm:hover:bg-zinc-800 active:scale-95 disabled:opacity-40 transition-all cursor-pointer"
+            className={`w-8 h-8 sm:w-auto sm:h-auto sm:p-1.5 flex items-center justify-center rounded-lg active:scale-95 disabled:opacity-40 transition-all cursor-pointer ${
+              hasPendingEarlier
+                ? 'bg-br-gold-soft border border-dashed border-br-gold-line text-br-gold-text hover:bg-br-gold-soft-hover'
+                : 'bg-br-success-soft sm:bg-transparent border border-br-success-line sm:border-0 text-br-success-text sm:text-br-ink-2 hover:text-br-success-text hover:bg-br-success-soft-hover sm:hover:bg-br-overlay'
+            }`}
           >
             <CheckCircle2 className="w-4 h-4" />
           </button>
@@ -412,7 +448,7 @@ function SortableScheduleSlot({
             aria-label={`Edit ${slot.item.title}`}
             title={t('common.edit')}
             onClick={() => onEditItem(slot.item)}
-            className="w-8 h-8 sm:w-auto sm:h-auto sm:p-1.5 flex items-center justify-center rounded-lg bg-[#161922] sm:bg-transparent border border-zinc-800/80 sm:border-0 text-zinc-300 sm:text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 active:scale-95 transition-all cursor-pointer"
+            className="w-8 h-8 sm:w-auto sm:h-auto sm:p-1.5 flex items-center justify-center rounded-lg bg-br-surface sm:bg-transparent border border-br-line sm:border-0 text-br-ink-2 hover:text-br-ink hover:bg-br-overlay active:scale-95 transition-all cursor-pointer"
           >
             <Pencil className="w-3.5 h-3.5" />
           </button>
@@ -423,8 +459,10 @@ function SortableScheduleSlot({
               disabled={isBusy}
               aria-label={`Delete ${slot.item.title}`}
               title={t('common.delete')}
-              onClick={() => onRequestDelete(slot.item, slot.episodePointer)}
-              className="w-8 h-8 sm:w-auto sm:h-auto sm:p-1.5 flex items-center justify-center rounded-lg bg-[#161922] sm:bg-transparent border border-zinc-800/80 sm:border-0 text-zinc-400 sm:text-zinc-500 hover:text-rose-400 hover:bg-rose-500/10 sm:hover:bg-zinc-800 active:scale-95 disabled:opacity-40 transition-all cursor-pointer"
+              onClick={() =>
+                onRequestDelete(slot.item, slot.episodePointer, dayIso)
+              }
+              className="w-8 h-8 sm:w-auto sm:h-auto sm:p-1.5 flex items-center justify-center rounded-lg bg-br-surface sm:bg-transparent border border-br-line sm:border-0 text-br-ink-3 hover:text-br-danger-text hover:bg-br-danger-soft active:scale-95 disabled:opacity-40 transition-all cursor-pointer"
             >
               <Trash2 className="w-3.5 h-3.5" />
             </button>
@@ -438,8 +476,15 @@ function SortableScheduleSlot({
 export function ScheduleCalendar({
   activeItems,
   savedPrefs,
+  plan: externalPlan,
   isBusy = false,
   hideEmptyQueueCard = false,
+  hideHeaderRoutineButton = false,
+  hideUnscheduledListOnDesktop = false,
+  hoveredItemId = null,
+  onHoverItem,
+  onOpenRoutine,
+  onRequestWatchConfirm,
   onSavePrefs,
   onMove,
   onComplete,
@@ -458,43 +503,31 @@ export function ScheduleCalendar({
   const [prefs, setPrefs] = useState<SchedulePrefs>(() =>
     clonePrefs(savedPrefs ?? DEFAULT_SCHEDULE_PREFS),
   );
-  const [draftPrefs, setDraftPrefs] = useState<SchedulePrefs>(() =>
-    clonePrefs(savedPrefs ?? DEFAULT_SCHEDULE_PREFS),
-  );
   const [isRoutineOpen, setIsRoutineOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
+  const [localWatchConfirm, setLocalWatchConfirm] =
+    useState<WatchConfirmRequest | null>(null);
   const [saving, setSaving] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
 
   const todayIso = getLocalIsoDate();
-  const todayDate = useMemo(() => parseISO(todayIso), [todayIso]);
-  const [modalMonth, setModalMonth] = useState<Date>(() =>
-    startOfMonth(todayDate),
-  );
 
   useEffect(() => {
     if (savedPrefs) {
       setPrefs(clonePrefs(savedPrefs));
-      if (!isRoutineOpen) {
-        setDraftPrefs(clonePrefs(savedPrefs));
-      }
     }
-  }, [savedPrefs, isRoutineOpen]);
+  }, [savedPrefs]);
 
   useEffect(() => {
-    if (!isRoutineOpen && !deleteTarget) return;
+    if (!deleteTarget) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !saving) {
-        if (deleteTarget) {
-          setDeleteTarget(null);
-        } else if (isRoutineOpen) {
-          setIsRoutineOpen(false);
-        }
+        setDeleteTarget(null);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isRoutineOpen, deleteTarget, saving]);
+  }, [deleteTarget, saving]);
 
   const sensors = useSensors(
     useSensor(PointerSensor, {
@@ -519,16 +552,19 @@ export function ScheduleCalendar({
     return map;
   }, [sortedActiveItems]);
 
-  const plan = useMemo(
+  const computedPlan = useMemo(
     () =>
+      externalPlan ??
       buildWatchSchedule({
         activeItems: sortedActiveItems,
         prefs,
         startDate: todayIso,
         horizonDays: 42,
       }),
-    [sortedActiveItems, prefs, todayIso],
+    [externalPlan, sortedActiveItems, prefs, todayIso],
   );
+
+  const plan = externalPlan ?? computedPlan;
 
   const allSlots = useMemo(
     () => plan.days.flatMap((d) => d.slots),
@@ -563,36 +599,20 @@ export function ScheduleCalendar({
       ? `${activeWatchDays.map((d) => `${d.short} (${prefs.weeklyHours[d.key]}h)`).join(', ')} · ${t('calendar.hoursPerWeek', { hours: totalWeeklyHours })}`
       : t('calendar.selectDayHint');
 
-  const draftWeeklyHours = weekdays.reduce(
-    (sum, d) => sum + draftPrefs.weeklyHours[d.key],
-    0,
-  );
-
-  const draftOverridesEntries = useMemo(() => {
-    const entries = Object.entries(draftPrefs.dateOverrides ?? {}).filter(
-      ([iso]) => iso >= todayIso,
-    );
-    entries.sort(([a], [b]) => a.localeCompare(b));
-    return entries;
-  }, [draftPrefs.dateOverrides, todayIso]);
-
-  const modalMonthDays = useMemo(() => {
-    const monthStart = startOfMonth(modalMonth);
-    const monthEnd = endOfMonth(modalMonth);
-    const gridStart = startOfWeek(monthStart, { weekStartsOn: 1 });
-    const gridEnd = endOfWeek(monthEnd, { weekStartsOn: 1 });
-    return eachDayOfInterval({ start: gridStart, end: gridEnd });
-  }, [modalMonth]);
-
-  const openRoutineModal = () => {
-    setDraftPrefs(clonePrefs(prefs));
-    setModalMonth(startOfMonth(todayDate));
-    setIsRoutineOpen(true);
+  const requestWatchConfirm = (req: WatchConfirmRequest) => {
+    if (onRequestWatchConfirm) {
+      onRequestWatchConfirm(req);
+    } else {
+      setLocalWatchConfirm(req);
+    }
   };
 
-  const closeRoutineModal = () => {
-    if (saving) return;
-    setIsRoutineOpen(false);
+  const openRoutine = () => {
+    if (onOpenRoutine) {
+      onOpenRoutine();
+    } else {
+      setIsRoutineOpen(true);
+    }
   };
 
   const persistPrefs = async (next: SchedulePrefs, closeModal = false) => {
@@ -637,12 +657,18 @@ export function ScheduleCalendar({
     await persistPrefs(next, false);
   };
 
-  const handleRequestDelete = (item: WatchItem, ep?: EpisodePointer) => {
-    if (item.mediaType === 'series' && ep) {
+  const handleRequestDelete = (
+    item: WatchItem,
+    ep?: EpisodePointer,
+    isoDate?: string,
+  ) => {
+    if (item.mediaType === 'series' && ep && isoDate) {
       setDeleteTarget({
         kind: 'series-episode',
         item,
+        episodePointer: ep,
         episodeCode: formatEpisodeCode(ep.season, ep.episode),
+        isoDate,
         confirmingSeries: false,
       });
     } else if (item.mediaType === 'series') {
@@ -658,20 +684,55 @@ export function ScheduleCalendar({
     }
   };
 
-  const handleSkipEpisodeOnly = async (
+  const handleDeleteWatchedConfirm = (
     item: WatchItem,
-    episodeCode: string,
+    episodePointer: EpisodePointer,
   ) => {
-    const next = clonePrefs(prefs);
-    const existing = next.skippedEpisodes?.[item.id] ?? [];
-    if (!existing.includes(episodeCode)) {
-      next.skippedEpisodes = {
-        ...(next.skippedEpisodes ?? {}),
-        [item.id]: [...existing, episodeCode],
-      };
-    }
     setDeleteTarget(null);
-    await persistPrefs(next, false);
+    const analysis = analyzeEpisodeConfirmation(
+      item.seriesProgress,
+      episodePointer,
+      item.mediaInfo?.nextEpisode,
+    );
+    if (analysis.isAlreadyWatched) return;
+
+    const hasPendingGap =
+      analysis.pendingBefore.length > 0 || analysis.hasUnknownSeasonGap;
+
+    if (!hasPendingGap) {
+      onQuickUpdateProgress?.(item, {
+        status: 'watching',
+        seriesProgress: analysis.nextProgress,
+      });
+      return;
+    }
+
+    requestWatchConfirm({
+      kind: 'skip_warning',
+      item,
+      target: episodePointer,
+      analysis,
+      source: 'schedule',
+      onConfirmAll: () => {
+        onQuickUpdateProgress?.(item, {
+          status: 'watching',
+          seriesProgress: analysis.nextProgress,
+        });
+      },
+      onConfirmNextOnly: analysis.nextOnlyProgress
+        ? () => {
+            onQuickUpdateProgress?.(item, {
+              status: 'watching',
+              seriesProgress: analysis.nextOnlyProgress!,
+            });
+          }
+        : undefined,
+    });
+  };
+
+  const handleDeleteSkipDay = async (isoDate: string) => {
+    setDeleteTarget(null);
+    await handleQuickSkipDay(isoDate);
   };
 
   const handleConfirmDeleteItem = (item: WatchItem) => {
@@ -687,142 +748,87 @@ export function ScheduleCalendar({
     }
   };
 
-  const toggleWeekday = (key: WeekdayKey) => {
-    setDraftPrefs((prev) => ({
-      ...prev,
-      weeklyHours: {
-        ...prev.weeklyHours,
-        [key]: prev.weeklyHours[key] > 0 ? 0 : 3.5,
-      },
-    }));
-  };
-
-  const setDayHours = (key: WeekdayKey, hours: number) => {
-    const clamped = Math.max(0, Math.min(16, Math.round(hours * 2) / 2));
-    setDraftPrefs((prev) => ({
-      ...prev,
-      weeklyHours: {
-        ...prev.weeklyHours,
-        [key]: clamped,
-      },
-    }));
-  };
-
-  const toggleDateOverride = (dateObj: Date, iso: string) => {
-    if (iso < todayIso) return;
-    const weekdayKey = String(dateObj.getDay()) as WeekdayKey;
-    const baseHours = draftPrefs.weeklyHours[weekdayKey] ?? 0;
-
-    setDraftPrefs((prev) => {
-      const nextOverrides = { ...(prev.dateOverrides ?? {}) };
-      if (Object.prototype.hasOwnProperty.call(nextOverrides, iso)) {
-        delete nextOverrides[iso];
-      } else {
-        nextOverrides[iso] = baseHours > 0 ? 0 : 3;
-      }
-      return {
-        ...prev,
-        dateOverrides: nextOverrides,
-      };
-    });
-  };
-
-  const setDateOverrideHours = (iso: string, hours: number) => {
-    const clamped = Math.max(0, Math.min(16, Math.round(hours * 2) / 2));
-    setDraftPrefs((prev) => ({
-      ...prev,
-      dateOverrides: {
-        ...(prev.dateOverrides ?? {}),
-        [iso]: clamped,
-      },
-    }));
-  };
-
-  const removeDateOverride = (iso: string) => {
-    setDraftPrefs((prev) => {
-      const nextOverrides = { ...(prev.dateOverrides ?? {}) };
-      delete nextOverrides[iso];
-      return {
-        ...prev,
-        dateOverrides: nextOverrides,
-      };
-    });
-  };
-
-  const applyPreset = (
-    preset: 'weekend_35' | 'weekend_4' | 'fri_sun' | 'daily_2',
-  ) => {
-    if (preset === 'weekend_35') {
-      setDraftPrefs((p) => ({
-        ...p,
-        weeklyHours: {
-          '0': 3.5,
-          '1': 0,
-          '2': 0,
-          '3': 0,
-          '4': 0,
-          '5': 0,
-          '6': 3.5,
-        },
-      }));
-    } else if (preset === 'weekend_4') {
-      setDraftPrefs((p) => ({
-        ...p,
-        weeklyHours: {
-          '0': 4,
-          '1': 0,
-          '2': 0,
-          '3': 0,
-          '4': 0,
-          '5': 0,
-          '6': 4,
-        },
-      }));
-    } else if (preset === 'fri_sun') {
-      setDraftPrefs((p) => ({
-        ...p,
-        weeklyHours: {
-          '0': 3,
-          '1': 0,
-          '2': 0,
-          '3': 0,
-          '4': 0,
-          '5': 2.5,
-          '6': 3.5,
-        },
-      }));
-    } else {
-      setDraftPrefs((p) => ({
-        ...p,
-        weeklyHours: {
-          '0': 2,
-          '1': 2,
-          '2': 2,
-          '3': 2,
-          '4': 2,
-          '5': 2,
-          '6': 2,
-        },
-      }));
-    }
-  };
-
   const handleCompleteSlot = (slot: ScheduledSlot) => {
     if (slot.mediaType === 'series' && slot.episodePointer) {
-      if (onQuickUpdateProgress) {
-        onQuickUpdateProgress(slot.item, {
-          status: 'watching',
-          seriesProgress: {
-            currentSeason: slot.episodePointer.season,
-            currentEpisode: slot.episodePointer.episode,
-            watchedEpisodes: (slot.item.seriesProgress?.watchedEpisodes ?? 0) + 1,
-            totalEpisodes: slot.item.seriesProgress?.totalEpisodes,
+      const analysis = analyzeEpisodeConfirmation(
+        slot.item.seriesProgress,
+        slot.episodePointer,
+        slot.item.mediaInfo?.nextEpisode,
+      );
+      if (analysis.isAlreadyWatched) return;
+
+      const hasPendingGap =
+        analysis.pendingBefore.length > 0 || analysis.hasUnknownSeasonGap;
+
+      if (!hasPendingGap) {
+        requestWatchConfirm({
+          kind: 'next_episode',
+          item: slot.item,
+          target: slot.episodePointer,
+          nextProgress: analysis.nextProgress,
+          onConfirmWatched: () => {
+            onQuickUpdateProgress?.(slot.item, {
+              status: 'watching',
+              seriesProgress: analysis.nextProgress,
+            });
           },
         });
         return;
       }
+
+      requestWatchConfirm({
+        kind: 'skip_warning',
+        item: slot.item,
+        target: slot.episodePointer,
+        analysis,
+        source: 'schedule',
+        onConfirmAll: () => {
+          onQuickUpdateProgress?.(slot.item, {
+            status: 'watching',
+            seriesProgress: analysis.nextProgress,
+          });
+        },
+        onConfirmNextOnly: analysis.nextOnlyProgress
+          ? () => {
+              onQuickUpdateProgress?.(slot.item, {
+                status: 'watching',
+                seriesProgress: analysis.nextOnlyProgress!,
+              });
+            }
+          : undefined,
+      });
+      return;
     }
-    onComplete?.(slot.item);
+
+    requestWatchConfirm({
+      kind: 'complete_movie',
+      item: slot.item,
+      onConfirmComplete: () => {
+        onComplete?.(slot.item);
+      },
+    });
+  };
+
+  const handleCompleteUnscheduled = (item: WatchItem) => {
+    if (item.mediaType === 'series') {
+      const remaining = getRemainingUnwatchedEpisodes(
+        item.seriesProgress,
+        item.mediaInfo?.nextEpisode,
+      );
+      requestWatchConfirm({
+        kind: 'finish_series',
+        item,
+        remaining,
+        onConfirmFinish: () => onComplete?.(item),
+      });
+      return;
+    }
+
+    requestWatchConfirm({
+      kind: 'complete_movie',
+      item,
+      onConfirmComplete: () => onComplete?.(item),
+    });
   };
 
   const handleDragEnd = (event: DragEndEvent) => {
@@ -841,13 +847,21 @@ export function ScheduleCalendar({
     }
   };
 
+  if (
+    hideEmptyQueueCard &&
+    hideHeaderRoutineButton &&
+    sortedActiveItems.length === 0
+  ) {
+    return null;
+  }
+
   return (
     <section aria-label={t('calendar.title')} className="space-y-4">
-      {/* Minimalist Top Bar: Upcoming Summary + Discreet Routine Button */}
+      {/* Minimalist Top Bar: Upcoming Summary + Optional Routine Button */}
       <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
         <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 min-w-0">
-          <div className="flex items-center gap-1.5 text-sm font-semibold text-zinc-100">
-            <CalendarDays className="w-4 h-4 text-amber-400 shrink-0" />
+          <div className="flex items-center gap-1.5 text-sm font-semibold text-br-ink">
+            <CalendarDays className="w-4 h-4 text-br-cyan-text shrink-0" />
             <span>
               {plan.days.length > 0 && sortedActiveItems.length > 0
                 ? t('calendar.upcomingSummary', {
@@ -859,62 +873,64 @@ export function ScheduleCalendar({
           </div>
 
           {plan.unscheduledCount > 0 && (
-            <span className="text-[11px] text-amber-300/85">
+            <span className="text-[11px] text-br-gold-text">
               {t('calendar.beyondWindow', { count: plan.unscheduledCount })}
             </span>
           )}
 
           {savedNotice && (
-            <span className="inline-flex items-center gap-1 text-[11px] text-emerald-400 font-medium">
+            <span className="inline-flex items-center gap-1 text-[11px] text-br-success-text font-medium">
               <Check className="w-3 h-3" />
               {t('calendar.syncedPartner')}
             </span>
           )}
         </div>
 
-        <button
-          type="button"
-          aria-label={t('calendar.editRoutine')}
-          title={routineSummaryText}
-          onClick={openRoutineModal}
-          className="shrink-0 min-h-8 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#161922]/80 hover:bg-zinc-800/80 text-xs font-medium text-zinc-300 hover:text-zinc-100 border border-zinc-800/90 hover:border-zinc-700 transition-colors cursor-pointer"
-        >
-          <SlidersHorizontal className="w-3.5 h-3.5 text-amber-400/90" />
-          <span>{t('calendar.routineBtn')}</span>
-          {activeUpcomingOverridesCount > 0 && (
-            <span className="px-1.5 py-0.2 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[10px] font-semibold">
-              +{activeUpcomingOverridesCount}
-            </span>
-          )}
-        </button>
+        {!hideHeaderRoutineButton && (
+          <button
+            type="button"
+            aria-label={t('calendar.editRoutine')}
+            title={routineSummaryText}
+            onClick={openRoutine}
+            className="shrink-0 min-h-8 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl br-btn-secondary text-xs font-medium text-br-ink-2 hover:text-br-ink hover:border-br-cyan-line cursor-pointer"
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5 text-br-cyan-text" />
+            <span>{t('calendar.routineBtn')}</span>
+            {activeUpcomingOverridesCount > 0 && (
+              <span className="px-1.5 py-0.2 rounded-md bg-br-success-soft text-br-success-text border border-br-success-line text-[10px] font-semibold">
+                +{activeUpcomingOverridesCount}
+              </span>
+            )}
+          </button>
+        )}
       </div>
 
       {/* Main Content: Full Agenda Directly */}
       {sortedActiveItems.length === 0 ? (
         !hideEmptyQueueCard && (
-          <div className="rounded-2xl bg-[#161922] border border-zinc-800/80 p-8 text-center space-y-2">
-            <p className="text-sm font-medium text-zinc-200">
+          <div className="rounded-2xl br-panel p-8 text-center space-y-2">
+            <p className="text-sm font-medium text-br-ink">
               {t('calendar.emptyQueueTitle')}
             </p>
-            <p className="text-xs text-zinc-400">
+            <p className="text-xs text-br-ink-2">
               {t('calendar.emptyQueueDesc')}
             </p>
           </div>
         )
       ) : plan.days.length === 0 ? (
-        <div className="rounded-2xl bg-[#161922] border border-zinc-800/80 p-8 text-center space-y-3">
+        <div className="rounded-2xl br-panel p-8 text-center space-y-3">
           <div className="space-y-1">
-            <p className="text-sm font-medium text-zinc-200">
+            <p className="text-sm font-medium text-br-ink">
               {t('calendar.noDaysTitle')}
             </p>
-            <p className="text-xs text-zinc-400">
+            <p className="text-xs text-br-ink-2">
               {t('calendar.noDaysDesc')}
             </p>
           </div>
           <button
             type="button"
-            onClick={openRoutineModal}
-            className="min-h-9 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 font-semibold text-xs transition-colors cursor-pointer"
+            onClick={openRoutine}
+            className="min-h-9 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl br-btn-cyan font-semibold text-xs cursor-pointer"
           >
             <SlidersHorizontal className="w-3.5 h-3.5" />
             {t('calendar.configureRoutineCta')}
@@ -943,47 +959,52 @@ export function ScheduleCalendar({
                   prefs.weeklyHours[String(day.weekday) as WeekdayKey] ?? 0;
                 const isExtraDay = day.isOverride && baseWeeklyHours === 0;
                 const isCustomHoursDay = day.isOverride && baseWeeklyHours > 0;
-                const fillPct = Math.min(
-                  100,
-                  Math.round((day.usedMinutes / day.capacityMinutes) * 100),
-                );
+                const fillPct =
+                  day.capacityMinutes > 0
+                    ? Math.min(
+                        100,
+                        Math.round(
+                          (day.usedMinutes / day.capacityMinutes) * 100,
+                        ),
+                      )
+                    : 100;
 
                 return (
                   <li
                     key={day.date}
-                    className={`rounded-2xl bg-[#161922] border p-4 space-y-3 ${
+                    className={`rounded-2xl p-4 space-y-3 ${
                       heading.badgeType === 'today'
-                        ? 'border-amber-500/45 shadow-lg shadow-amber-500/5'
+                        ? 'br-card-today'
                         : isExtraDay
-                          ? 'border-emerald-500/35'
-                          : 'border-zinc-800/80'
+                          ? 'br-panel border-br-success-line'
+                          : 'br-panel'
                     }`}
                   >
                     {/* Day Header + Time Capacity Bar */}
                     <div className="space-y-2">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex flex-wrap items-center gap-2">
-                          <h3 className="text-sm font-semibold text-zinc-100">
+                          <h3 className="text-sm font-semibold text-br-ink">
                             {heading.primary}
                           </h3>
                           {badgeLabel && (
                             <span
                               className={`px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wider ${
                                 heading.badgeType === 'today'
-                                  ? 'bg-amber-500 text-zinc-950'
-                                  : 'bg-zinc-800 text-amber-300 border border-zinc-700'
+                                  ? 'bg-br-red text-white shadow-[0_2px_10px_-2px_rgba(204,30,44,0.6)]'
+                                  : 'bg-br-cyan-soft text-br-cyan-text border border-br-cyan-line'
                               }`}
                             >
                               {badgeLabel}
                             </span>
                           )}
                           {isExtraDay && (
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-br-success-soft text-br-success-text border border-br-success-line">
                               {t('calendar.extraDayBadge')}
                             </span>
                           )}
                           {isCustomHoursDay && (
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-br-cyan-soft text-br-cyan-text border border-br-cyan-line">
                               {t('calendar.customHoursBadge')}
                             </span>
                           )}
@@ -991,25 +1012,31 @@ export function ScheduleCalendar({
 
                         <div className="flex items-center gap-2">
                           <div className="flex items-center gap-1.5 text-xs">
-                            <Clock className="w-3.5 h-3.5 text-zinc-500" />
+                            <Clock className="w-3.5 h-3.5 text-br-ink-3" />
                             <span
                               className={
                                 day.overBudget
-                                  ? 'text-rose-300 font-medium'
-                                  : 'text-zinc-200 font-medium'
+                                  ? 'text-br-danger-text font-medium'
+                                  : 'text-br-ink font-medium'
                               }
                             >
                               {formatMinutes(day.usedMinutes)}
                             </span>
-                            <span className="text-zinc-500">
-                              / {formatMinutes(day.capacityMinutes)}
-                            </span>
-                            {!day.overBudget && day.remainingMinutes > 0 && (
-                              <span className="text-[11px] text-zinc-500">
-                                {t('calendar.freeSuffix', {
-                                  duration: formatMinutes(day.remainingMinutes),
-                                })}
-                              </span>
+                            {day.capacityMinutes > 0 && (
+                              <>
+                                <span className="text-br-ink-3">
+                                  / {formatMinutes(day.capacityMinutes)}
+                                </span>
+                                {!day.overBudget && day.remainingMinutes > 0 && (
+                                  <span className="text-[11px] text-br-ink-3">
+                                    {t('calendar.freeSuffix', {
+                                      duration: formatMinutes(
+                                        day.remainingMinutes,
+                                      ),
+                                    })}
+                                  </span>
+                                )}
+                              </>
                             )}
                           </div>
 
@@ -1022,7 +1049,7 @@ export function ScheduleCalendar({
                               onClick={() =>
                                 void handleQuickRemoveOverride(day.date)
                               }
-                              className="w-7 h-7 inline-flex items-center justify-center rounded-lg text-zinc-500 hover:text-rose-400 hover:bg-rose-500/10 disabled:opacity-40 transition-colors cursor-pointer"
+                              className="w-7 h-7 inline-flex items-center justify-center rounded-lg text-br-ink-3 hover:text-br-danger-text hover:bg-br-danger-soft disabled:opacity-40 transition-colors cursor-pointer"
                             >
                               <X className="w-3.5 h-3.5" />
                             </button>
@@ -1033,7 +1060,7 @@ export function ScheduleCalendar({
                               aria-label={`${t('calendar.skipThisDay')} (${day.date})`}
                               title={t('calendar.skipThisDay')}
                               onClick={() => void handleQuickSkipDay(day.date)}
-                              className="w-7 h-7 inline-flex items-center justify-center rounded-lg text-zinc-500 hover:text-zinc-200 hover:bg-zinc-800 disabled:opacity-40 transition-colors cursor-pointer"
+                              className="w-7 h-7 inline-flex items-center justify-center rounded-lg text-br-ink-3 hover:text-br-ink hover:bg-br-overlay disabled:opacity-40 transition-colors cursor-pointer"
                             >
                               <CalendarOff className="w-3.5 h-3.5" />
                             </button>
@@ -1041,15 +1068,15 @@ export function ScheduleCalendar({
                         </div>
                       </div>
 
-                      <div className="h-1 w-full rounded-full bg-zinc-900 overflow-hidden">
+                      <div className="h-1 w-full rounded-full bg-br-void overflow-hidden">
                         <div
                           style={{ width: `${fillPct}%` }}
                           className={`h-full rounded-full transition-all ${
                             day.overBudget
-                              ? 'bg-rose-500'
+                              ? 'bg-br-danger'
                               : fillPct >= 85
-                                ? 'bg-amber-400'
-                                : 'bg-emerald-400'
+                                ? 'bg-br-gold'
+                                : 'bg-br-success'
                           }`}
                         />
                       </div>
@@ -1057,7 +1084,7 @@ export function ScheduleCalendar({
 
                     {/* Slots with Full Queue-level Controls */}
                     {day.slots.length === 0 ? (
-                      <p className="text-xs text-zinc-500 italic">
+                      <p className="text-xs text-br-ink-3 italic">
                         {t('calendar.openWindow')}
                       </p>
                     ) : (
@@ -1066,9 +1093,12 @@ export function ScheduleCalendar({
                           <SortableScheduleSlot
                             key={slot.slotKey}
                             slot={slot}
+                            dayIso={day.date}
                             queueIndex={queueIndexById.get(slot.item.id) ?? -1}
                             totalItems={sortedActiveItems.length}
                             isBusy={isBusy}
+                            isHighlighted={hoveredItemId === slot.item.id}
+                            onHoverItem={onHoverItem}
                             onMove={onMove}
                             onCompleteSlot={handleCompleteSlot}
                             onOpenDetail={handleOpenDetail}
@@ -1088,17 +1118,19 @@ export function ScheduleCalendar({
         </DndContext>
       )}
 
-      {/* Unscheduled / Caught-Up Items (ensures 100% of items remain visible without separate Queue tab) */}
+      {/* Unscheduled / Caught-Up Items (hidden on lg+ when desktop right-hand Queue sidebar is shown) */}
       {unscheduledItems.length > 0 && (
-        <div className="pt-2 space-y-2.5">
+        <div
+          className={`pt-2 space-y-2.5 ${hideUnscheduledListOnDesktop ? 'lg:hidden' : ''}`}
+        >
           <div className="px-0.5 space-y-0.5">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-300">
-              <ListOrdered className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-br-ink-2">
+              <ListOrdered className="w-3.5 h-3.5 text-br-cyan-text shrink-0" />
               <span>
                 {t('calendar.waitingTitle', { count: unscheduledItems.length })}
               </span>
             </div>
-            <p className="text-[11px] text-zinc-500">
+            <p className="text-[11px] text-br-ink-3">
               {t('calendar.waitingDesc')}
             </p>
           </div>
@@ -1117,7 +1149,11 @@ export function ScheduleCalendar({
               return (
                 <li
                   key={item.id}
-                  className="rounded-xl bg-[#161922] border border-zinc-800/80 p-3 flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-3"
+                  onMouseEnter={() => onHoverItem?.(item.id)}
+                  onMouseLeave={() => onHoverItem?.(null)}
+                  className={`group rounded-xl br-card !transition-[border-color,box-shadow,opacity] !duration-150 !ease-out p-3 flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-3 ${
+                    hoveredItemId === item.id ? 'br-card-active' : ''
+                  }`}
                 >
                   <div className="flex items-start sm:items-center gap-3 flex-1 min-w-0">
                     <button
@@ -1126,10 +1162,10 @@ export function ScheduleCalendar({
                       aria-label={t('calendar.openDetailsHint', {
                         title: item.title,
                       })}
-                      className="relative shrink-0 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-400/70 cursor-pointer"
+                      className="relative shrink-0 rounded-lg br-focus cursor-pointer"
                     >
                       {queueIndex >= 0 && (
-                        <span className="absolute -top-1.5 -left-1.5 z-10 w-5 h-5 rounded-md flex items-center justify-center text-[10px] font-bold bg-zinc-800 text-zinc-200 ring-2 ring-[#161922]">
+                        <span className="absolute -top-1.5 -left-1.5 z-10 w-5 h-5 rounded-md flex items-center justify-center text-[10px] font-bold bg-br-overlay text-br-ink ring-2 ring-br-surface">
                           {queueIndex + 1}
                         </span>
                       )}
@@ -1148,18 +1184,18 @@ export function ScheduleCalendar({
                         <button
                           type="button"
                           onClick={() => handleOpenDetail(item)}
-                          className="text-left text-sm font-semibold text-zinc-100 hover:text-amber-300 leading-snug line-clamp-2 sm:line-clamp-1 transition-colors cursor-pointer"
+                          className="text-left text-sm font-semibold text-br-ink hover:text-br-cyan-text leading-snug line-clamp-2 sm:line-clamp-1 transition-colors cursor-pointer"
                         >
                           {item.title}
                         </button>
                         {item.year && (
-                          <span className="text-[11px] text-zinc-500">
+                          <span className="text-[11px] text-br-ink-3">
                             ({item.year})
                           </span>
                         )}
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-zinc-400">
+                      <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-br-ink-2">
                         <span>
                           {item.mediaType === 'series'
                             ? t('common.series')
@@ -1190,7 +1226,7 @@ export function ScheduleCalendar({
                         {providers.slice(0, 2).map((p) => (
                           <span
                             key={`${p.shortName}-${p.monetizationType}`}
-                            className="px-1.5 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/20 text-[10px] font-medium text-emerald-300/95"
+                            className="px-1.5 py-0.5 rounded bg-br-success-soft border border-br-success-line text-[10px] font-medium text-br-success-text"
                           >
                             {p.providerName}
                           </span>
@@ -1199,7 +1235,7 @@ export function ScheduleCalendar({
                     </div>
                   </div>
 
-                  <div className="shrink-0 flex items-center justify-between sm:justify-end gap-1.5 sm:gap-1 pt-2 border-t border-zinc-800/70 sm:border-0 sm:pt-0">
+                  <div className="shrink-0 flex items-center justify-between sm:justify-end gap-1.5 sm:gap-1 pt-2 border-t border-br-line-subtle sm:border-0 sm:pt-0">
                     {onMove && queueIndex >= 0 && (
                       <div className="flex items-center gap-1">
                         {queueIndex > 0 && (
@@ -1209,7 +1245,7 @@ export function ScheduleCalendar({
                               disabled={isBusy}
                               aria-label={`Move ${item.title} to top`}
                               onClick={() => onMove(item.id, 0)}
-                              className="w-8 h-8 sm:w-auto sm:h-auto sm:p-1.5 flex items-center justify-center rounded-lg text-zinc-400 hover:text-amber-300 hover:bg-zinc-800 disabled:opacity-40 cursor-pointer"
+                              className="w-8 h-8 sm:w-auto sm:h-auto sm:p-1.5 flex items-center justify-center rounded-lg text-br-ink-2 hover:text-br-cyan-text hover:bg-br-overlay disabled:opacity-40 cursor-pointer"
                             >
                               <ArrowUpToLine className="w-3.5 h-3.5" />
                             </button>
@@ -1218,7 +1254,7 @@ export function ScheduleCalendar({
                               disabled={isBusy}
                               aria-label={`Move ${item.title} up`}
                               onClick={() => onMove(item.id, queueIndex - 1)}
-                              className="w-8 h-8 sm:w-auto sm:h-auto sm:p-1.5 flex items-center justify-center rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 disabled:opacity-40 cursor-pointer"
+                              className="w-8 h-8 sm:w-auto sm:h-auto sm:p-1.5 flex items-center justify-center rounded-lg text-br-ink-2 hover:text-br-ink hover:bg-br-overlay disabled:opacity-40 cursor-pointer"
                             >
                               <ArrowUp className="w-3.5 h-3.5" />
                             </button>
@@ -1230,7 +1266,7 @@ export function ScheduleCalendar({
                             disabled={isBusy}
                             aria-label={`Move ${item.title} down`}
                             onClick={() => onMove(item.id, queueIndex + 1)}
-                            className="w-8 h-8 sm:w-auto sm:h-auto sm:p-1.5 flex items-center justify-center rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 disabled:opacity-40 cursor-pointer"
+                            className="w-8 h-8 sm:w-auto sm:h-auto sm:p-1.5 flex items-center justify-center rounded-lg text-br-ink-2 hover:text-br-ink hover:bg-br-overlay disabled:opacity-40 cursor-pointer"
                           >
                             <ArrowDown className="w-3.5 h-3.5" />
                           </button>
@@ -1244,8 +1280,8 @@ export function ScheduleCalendar({
                           type="button"
                           disabled={isBusy}
                           aria-label={`Mark ${item.title} completed`}
-                          onClick={() => onComplete(item)}
-                          className="w-8 h-8 sm:w-auto sm:h-auto sm:p-1.5 flex items-center justify-center rounded-lg text-zinc-400 hover:text-emerald-400 hover:bg-zinc-800 disabled:opacity-40 cursor-pointer"
+                          onClick={() => handleCompleteUnscheduled(item)}
+                          className="w-8 h-8 sm:w-auto sm:h-auto sm:p-1.5 flex items-center justify-center rounded-lg text-br-ink-2 hover:text-br-success-text hover:bg-br-overlay disabled:opacity-40 cursor-pointer"
                         >
                           <CheckCircle2 className="w-4 h-4" />
                         </button>
@@ -1254,7 +1290,7 @@ export function ScheduleCalendar({
                         type="button"
                         aria-label={`Edit ${item.title}`}
                         onClick={() => onEditItem(item)}
-                        className="w-8 h-8 sm:w-auto sm:h-auto sm:p-1.5 flex items-center justify-center rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 cursor-pointer"
+                        className="w-8 h-8 sm:w-auto sm:h-auto sm:p-1.5 flex items-center justify-center rounded-lg text-br-ink-2 hover:text-br-ink hover:bg-br-overlay cursor-pointer"
                       >
                         <Pencil className="w-3.5 h-3.5" />
                       </button>
@@ -1264,7 +1300,7 @@ export function ScheduleCalendar({
                           disabled={isBusy}
                           aria-label={`Delete ${item.title}`}
                           onClick={() => handleRequestDelete(item)}
-                          className="w-8 h-8 sm:w-auto sm:h-auto sm:p-1.5 flex items-center justify-center rounded-lg text-zinc-500 hover:text-rose-400 hover:bg-rose-500/10 disabled:opacity-40 cursor-pointer"
+                          className="w-8 h-8 sm:w-auto sm:h-auto sm:p-1.5 flex items-center justify-center rounded-lg text-br-ink-3 hover:text-br-danger-text hover:bg-br-danger-soft disabled:opacity-40 cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -1278,7 +1314,7 @@ export function ScheduleCalendar({
         </div>
       )}
 
-      {/* Safe Delete Confirmation Modal (Episode vs Whole Series + Confirmation) */}
+      {/* Safe Non-Skipping Delete Modal (Watched vs Skip Day vs Delete Series + Confirmation) */}
       {deleteTarget && (
         <div
           role="dialog"
@@ -1286,7 +1322,7 @@ export function ScheduleCalendar({
           aria-label={
             deleteTarget.kind === 'series-episode' &&
             !deleteTarget.confirmingSeries
-              ? t('calendar.deleteSeriesTitle')
+              ? t('watchConfirm.removeEpWarningTitle')
               : deleteTarget.kind === 'movie'
                 ? t('calendar.confirmDeleteMovieTitle', {
                     title: deleteTarget.item.title,
@@ -1296,53 +1332,76 @@ export function ScheduleCalendar({
           onClick={(e) => {
             if (e.target === e.currentTarget && !saving) setDeleteTarget(null);
           }}
-          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+          className="fixed inset-0 z-50 br-modal-backdrop flex items-end sm:items-center justify-center p-0 sm:p-4"
         >
-          <div className="w-full sm:max-w-md bg-[#161922] border-t sm:border border-zinc-800 rounded-t-3xl sm:rounded-2xl shadow-2xl p-5 space-y-4">
+          <div className="w-full sm:max-w-md br-modal border-t sm:border rounded-t-3xl sm:rounded-2xl p-5 space-y-4">
             {deleteTarget.kind === 'series-episode' &&
             !deleteTarget.confirmingSeries ? (
               <>
                 <div className="flex items-start justify-between gap-3">
-                  <div className="space-y-1">
-                    <h3 className="text-base font-semibold text-zinc-100">
-                      {t('calendar.deleteSeriesTitle')}
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-9 h-9 rounded-xl bg-br-gold-soft border border-br-gold-line text-br-gold-text flex items-center justify-center shrink-0">
+                      <AlertTriangle className="w-5 h-5" />
+                    </div>
+                    <h3 className="text-base font-semibold text-br-ink">
+                      {t('watchConfirm.removeEpWarningTitle')}
                     </h3>
-                    <p className="text-xs text-zinc-400 leading-relaxed">
-                      {t('calendar.deleteSeriesDesc', {
-                        code: deleteTarget.episodeCode,
-                        title: deleteTarget.item.title,
-                      })}
-                    </p>
                   </div>
                   <button
                     type="button"
                     aria-label={t('common.close')}
                     onClick={() => setDeleteTarget(null)}
-                    className="shrink-0 w-8 h-8 flex items-center justify-center rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 cursor-pointer"
+                    className="shrink-0 w-8 h-8 flex items-center justify-center rounded-lg text-br-ink-2 hover:text-br-ink hover:bg-br-overlay cursor-pointer"
                   >
                     <X className="w-4 h-4" />
                   </button>
                 </div>
 
-                <div className="space-y-2.5">
+                <div
+                  role="alert"
+                  className="rounded-xl bg-br-gold-soft border border-br-gold-line px-3.5 py-2.5 text-xs text-br-gold-text leading-relaxed"
+                >
+                  {t('watchConfirm.removeEpWarning', {
+                    code: deleteTarget.episodeCode,
+                    title: deleteTarget.item.title,
+                  })}
+                </div>
+
+                <div className="space-y-2">
                   <button
                     type="button"
-                    disabled={saving}
+                    disabled={saving || isBusy}
                     onClick={() =>
-                      void handleSkipEpisodeOnly(
+                      handleDeleteWatchedConfirm(
                         deleteTarget.item,
-                        deleteTarget.episodeCode,
+                        deleteTarget.episodePointer,
                       )
                     }
-                    className="w-full text-left p-3.5 rounded-xl bg-[#0d0f14] hover:bg-zinc-800/80 border border-zinc-800 hover:border-amber-500/40 transition-colors space-y-0.5 cursor-pointer"
+                    className="w-full text-left p-3.5 rounded-xl bg-br-success-soft hover:bg-br-success-soft-hover border border-br-success-line transition-colors space-y-0.5 cursor-pointer"
                   >
-                    <div className="text-sm font-semibold text-zinc-100">
-                      {t('calendar.removeOnlyEpisode', {
+                    <div className="text-sm font-semibold text-br-success-text">
+                      {t('watchConfirm.removeEpWatchedBtn', {
                         code: deleteTarget.episodeCode,
                       })}
                     </div>
-                    <div className="text-xs text-zinc-400">
-                      {t('calendar.removeOnlyEpisodeHint')}
+                    <div className="text-xs text-br-ink-2">
+                      {t('watchConfirm.removeEpWatchedHint')}
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() => void handleDeleteSkipDay(deleteTarget.isoDate)}
+                    className="w-full text-left p-3.5 rounded-xl br-recessed hover:bg-br-overlay/70 hover:border-br-cyan-line transition-colors space-y-0.5 cursor-pointer"
+                  >
+                    <div className="text-sm font-semibold text-br-ink">
+                      {t('watchConfirm.removeEpSkipDayBtn')}
+                    </div>
+                    <div className="text-xs text-br-ink-2">
+                      {t('watchConfirm.removeEpSkipDayHint', {
+                        code: deleteTarget.episodeCode,
+                      })}
                     </div>
                   </button>
 
@@ -1355,12 +1414,12 @@ export function ScheduleCalendar({
                         confirmingSeries: true,
                       })
                     }
-                    className="w-full text-left p-3.5 rounded-xl bg-rose-500/5 hover:bg-rose-500/15 border border-rose-500/25 hover:border-rose-500/45 transition-colors space-y-0.5 cursor-pointer"
+                    className="w-full text-left p-3.5 rounded-xl bg-br-danger-soft hover:bg-br-danger-soft-hover border border-br-danger-line transition-colors space-y-0.5 cursor-pointer"
                   >
-                    <div className="text-sm font-semibold text-rose-300">
+                    <div className="text-sm font-semibold text-br-danger-text">
                       {t('calendar.deleteEntireSeries')}
                     </div>
-                    <div className="text-xs text-rose-300/75">
+                    <div className="text-xs text-br-danger-text/80">
                       {t('calendar.deleteEntireSeriesHint', {
                         title: deleteTarget.item.title,
                       })}
@@ -1372,7 +1431,7 @@ export function ScheduleCalendar({
                   <button
                     type="button"
                     onClick={() => setDeleteTarget(null)}
-                    className="min-h-9 px-4 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-medium text-zinc-200 cursor-pointer"
+                    className="min-h-9 px-4 py-2 rounded-xl br-btn-secondary text-xs font-medium cursor-pointer"
                   >
                     {t('common.cancel')}
                   </button>
@@ -1381,12 +1440,12 @@ export function ScheduleCalendar({
             ) : deleteTarget.kind === 'movie' ? (
               <>
                 <div className="space-y-1.5">
-                  <h3 className="text-base font-semibold text-zinc-100">
+                  <h3 className="text-base font-semibold text-br-ink">
                     {t('calendar.confirmDeleteMovieTitle', {
                       title: deleteTarget.item.title,
                     })}
                   </h3>
-                  <p className="text-xs text-zinc-400 leading-relaxed">
+                  <p className="text-xs text-br-ink-2 leading-relaxed">
                     {t('calendar.confirmDeleteMovieDesc', {
                       title: deleteTarget.item.title,
                     })}
@@ -1397,7 +1456,7 @@ export function ScheduleCalendar({
                   <button
                     type="button"
                     onClick={() => setDeleteTarget(null)}
-                    className="min-h-9 px-4 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-medium text-zinc-200 cursor-pointer"
+                    className="min-h-9 px-4 py-2 rounded-xl br-btn-secondary text-xs font-medium cursor-pointer"
                   >
                     {t('common.cancel')}
                   </button>
@@ -1405,7 +1464,7 @@ export function ScheduleCalendar({
                     type="button"
                     disabled={isBusy}
                     onClick={() => handleConfirmDeleteItem(deleteTarget.item)}
-                    className="min-h-9 px-4 py-2 rounded-xl bg-rose-500 hover:bg-rose-400 text-zinc-950 font-semibold text-xs cursor-pointer"
+                    className="min-h-9 px-4 py-2 rounded-xl br-btn-danger font-semibold text-xs cursor-pointer"
                   >
                     {t('calendar.confirmDeleteBtn')}
                   </button>
@@ -1414,14 +1473,14 @@ export function ScheduleCalendar({
             ) : (
               <>
                 <div className="flex items-start gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-400 flex items-center justify-center shrink-0">
+                  <div className="w-10 h-10 rounded-xl bg-br-danger-soft border border-br-danger-line text-br-danger-text flex items-center justify-center shrink-0">
                     <AlertTriangle className="w-5 h-5" />
                   </div>
                   <div className="space-y-1">
-                    <h3 className="text-base font-semibold text-zinc-100">
+                    <h3 className="text-base font-semibold text-br-ink">
                       {t('calendar.confirmDeleteSeriesTitle')}
                     </h3>
-                    <p className="text-xs text-zinc-400 leading-relaxed">
+                    <p className="text-xs text-br-ink-2 leading-relaxed">
                       {t('calendar.confirmDeleteSeriesDesc', {
                         title: deleteTarget.item.title,
                       })}
@@ -1433,7 +1492,7 @@ export function ScheduleCalendar({
                   <button
                     type="button"
                     onClick={() => setDeleteTarget(null)}
-                    className="min-h-9 px-4 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-medium text-zinc-200 cursor-pointer"
+                    className="min-h-9 px-4 py-2 rounded-xl br-btn-secondary text-xs font-medium cursor-pointer"
                   >
                     {t('common.cancel')}
                   </button>
@@ -1441,7 +1500,7 @@ export function ScheduleCalendar({
                     type="button"
                     disabled={isBusy}
                     onClick={() => handleConfirmDeleteItem(deleteTarget.item)}
-                    className="min-h-9 px-4 py-2 rounded-xl bg-rose-500 hover:bg-rose-400 text-zinc-950 font-semibold text-xs cursor-pointer"
+                    className="min-h-9 px-4 py-2 rounded-xl br-btn-danger font-semibold text-xs cursor-pointer"
                   >
                     {t('calendar.confirmDeleteSeriesBtn')}
                   </button>
@@ -1452,538 +1511,25 @@ export function ScheduleCalendar({
         </div>
       )}
 
-      {/* Routine & One-Off Dates Modal / Bottom Sheet (Hidden by Default) */}
-      {isRoutineOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={t('calendar.routineModalTitle')}
-          onClick={(e) => {
-            if (e.target === e.currentTarget) closeRoutineModal();
-          }}
-          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
-        >
-          <div className="w-full sm:max-w-2xl bg-[#161922] border-t sm:border border-zinc-800 rounded-t-3xl sm:rounded-2xl shadow-2xl max-h-[92dvh] sm:max-h-[88vh] flex flex-col overflow-hidden">
-            {/* Sheet / Modal Header */}
-            <div className="shrink-0 px-4 sm:px-5 pt-2.5 pb-3 sm:py-4 border-b border-zinc-800 flex flex-col gap-1.5">
-              <div
-                aria-hidden="true"
-                className="sm:hidden w-10 h-1 rounded-full bg-zinc-700/90 mx-auto"
-              />
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0 space-y-0.5">
-                  <div className="flex items-center gap-2">
-                    <SlidersHorizontal className="w-4 h-4 text-amber-400 shrink-0" />
-                    <h2 className="text-base sm:text-lg font-semibold text-zinc-100 truncate">
-                      {t('calendar.routineModalTitle')}
-                    </h2>
-                  </div>
-                  <p className="text-xs text-zinc-400">
-                    {t('calendar.routineModalDesc')}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  aria-label={t('common.close')}
-                  onClick={closeRoutineModal}
-                  className="shrink-0 w-9 h-9 flex items-center justify-center rounded-xl text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 cursor-pointer"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-            </div>
+      {/* Standalone Routine Settings Modal fallback when parent doesn't supply onOpenRoutine */}
+      {!onOpenRoutine && (
+        <RoutineSettingsModal
+          isOpen={isRoutineOpen}
+          initialPrefs={prefs}
+          hasActiveRoutine={hasActiveScheduleRoutine(prefs, todayIso)}
+          isSaving={saving}
+          onClose={() => setIsRoutineOpen(false)}
+          onSave={(nextPrefs) => persistPrefs(nextPrefs, true)}
+        />
+      )}
 
-            {/* Scrollable Body: Section 1 (Weekly Routine) + Section 2 (One-Off Dates Calendar) */}
-            <div
-              className="p-4 sm:p-5 space-y-6 overflow-y-auto overscroll-contain flex-1"
-              style={{
-                paddingBottom: 'max(1.25rem, env(safe-area-inset-bottom))',
-              }}
-            >
-              {/* SECTION 1: Recurring Weekly Routine */}
-              <div className="space-y-4">
-                <div className="space-y-0.5">
-                  <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-200">
-                    {t('calendar.weeklySectionTitle')}
-                  </h3>
-                  <p className="text-xs text-zinc-500">
-                    {t('calendar.weeklySectionDesc')}
-                  </p>
-                </div>
-
-                {/* Presets */}
-                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 sm:flex-wrap">
-                  <span className="text-[11px] font-medium text-zinc-500 mr-1 shrink-0">
-                    {t('calendar.presets')}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => applyPreset('weekend_35')}
-                    className="shrink-0 min-h-8 px-2.5 py-1 rounded-lg bg-[#0d0f14] hover:bg-zinc-800 border border-zinc-800 text-[11px] text-zinc-300 cursor-pointer"
-                  >
-                    {t('calendar.presetWeekend35')}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => applyPreset('weekend_4')}
-                    className="shrink-0 min-h-8 px-2.5 py-1 rounded-lg bg-[#0d0f14] hover:bg-zinc-800 border border-zinc-800 text-[11px] text-zinc-300 cursor-pointer"
-                  >
-                    {t('calendar.presetWeekend4')}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => applyPreset('fri_sun')}
-                    className="shrink-0 min-h-8 px-2.5 py-1 rounded-lg bg-[#0d0f14] hover:bg-zinc-800 border border-zinc-800 text-[11px] text-zinc-300 cursor-pointer"
-                  >
-                    {t('calendar.presetFriSun')}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => applyPreset('daily_2')}
-                    className="shrink-0 min-h-8 px-2.5 py-1 rounded-lg bg-[#0d0f14] hover:bg-zinc-800 border border-zinc-800 text-[11px] text-zinc-300 cursor-pointer"
-                  >
-                    {t('calendar.presetDaily2')}
-                  </button>
-                </div>
-
-                {/* Day-of-week selector + hours */}
-                <div className="grid grid-cols-2 sm:grid-cols-7 gap-2">
-                  {weekdays.map((day) => {
-                    const hours = draftPrefs.weeklyHours[day.key];
-                    const enabled = hours > 0;
-                    return (
-                      <div
-                        key={day.key}
-                        className={`rounded-xl p-2 sm:p-2.5 border transition-colors flex flex-row sm:flex-col items-center justify-between sm:justify-center gap-2 ${
-                          enabled
-                            ? 'bg-amber-500/10 border-amber-500/40'
-                            : 'bg-[#0d0f14] border-zinc-800/80 opacity-75'
-                        }`}
-                      >
-                        <button
-                          type="button"
-                          aria-pressed={enabled}
-                          onClick={() => toggleWeekday(day.key)}
-                          className={`min-h-8 min-w-12 sm:w-full px-2.5 sm:px-0 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                            enabled
-                              ? 'bg-amber-500 text-zinc-950'
-                              : 'bg-zinc-800/80 text-zinc-400 hover:text-zinc-200'
-                          }`}
-                        >
-                          {day.short}
-                        </button>
-
-                        {enabled ? (
-                          <div className="flex items-center gap-1">
-                            <input
-                              type="number"
-                              inputMode="decimal"
-                              aria-label={`${day.label} hours`}
-                              min={0.5}
-                              max={16}
-                              step={0.5}
-                              value={hours}
-                              onChange={(e) => {
-                                const val = Number.parseFloat(e.target.value);
-                                if (Number.isFinite(val)) {
-                                  setDayHours(day.key, val);
-                                }
-                              }}
-                              className="w-14 sm:w-12 min-h-8 px-1.5 py-1 bg-[#0d0f14] border border-zinc-700 rounded-md text-center text-base sm:text-xs font-semibold text-zinc-100"
-                            />
-                            <span className="text-[11px] text-zinc-400">h</span>
-                          </div>
-                        ) : (
-                          <span className="text-[11px] text-zinc-500 py-1 px-1">
-                            {t('calendar.off')}
-                          </span>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-
-                {/* Pacing Limits */}
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <label className="space-y-1">
-                    <span className="block text-[11px] font-medium text-zinc-400">
-                      {t('calendar.maxMoviesDay')}
-                    </span>
-                    <select
-                      aria-label="Max Movies per Day"
-                      value={draftPrefs.maxMoviesPerDay ?? ''}
-                      onChange={(e) =>
-                        setDraftPrefs((p) => ({
-                          ...p,
-                          maxMoviesPerDay: e.target.value
-                            ? Number(e.target.value)
-                            : null,
-                        }))
-                      }
-                      className="w-full min-h-10 px-3 py-2 bg-[#0d0f14] border border-zinc-800 rounded-xl text-base sm:text-xs text-zinc-100"
-                    >
-                      <option value="">{t('calendar.fitByHours')}</option>
-                      <option value="1">
-                        {t('calendar.moviesPerDay', { n: 1 })}
-                      </option>
-                      <option value="2">
-                        {t('calendar.moviesPerDay', { n: 2 })}
-                      </option>
-                      <option value="3">
-                        {t('calendar.moviesPerDay', { n: 3 })}
-                      </option>
-                    </select>
-                  </label>
-
-                  <label className="space-y-1">
-                    <span className="block text-[11px] font-medium text-zinc-400">
-                      {t('calendar.maxMoviesWeek')}
-                    </span>
-                    <select
-                      aria-label="Max Movies per Week"
-                      value={draftPrefs.maxMoviesPerWeek ?? ''}
-                      onChange={(e) =>
-                        setDraftPrefs((p) => ({
-                          ...p,
-                          maxMoviesPerWeek: e.target.value
-                            ? Number(e.target.value)
-                            : null,
-                        }))
-                      }
-                      className="w-full min-h-10 px-3 py-2 bg-[#0d0f14] border border-zinc-800 rounded-xl text-base sm:text-xs text-zinc-100"
-                    >
-                      <option value="">{t('calendar.fitByHours')}</option>
-                      <option value="1">
-                        {t('calendar.moviesPerWeek', { n: 1 })}
-                      </option>
-                      <option value="2">
-                        {t('calendar.moviesPerWeek', { n: 2 })}
-                      </option>
-                      <option value="3">
-                        {t('calendar.moviesPerWeek', { n: 3 })}
-                      </option>
-                      <option value="4">
-                        {t('calendar.moviesPerWeek', { n: 4 })}
-                      </option>
-                      <option value="5">
-                        {t('calendar.moviesPerWeek', { n: 5 })}
-                      </option>
-                    </select>
-                  </label>
-
-                  <label className="space-y-1">
-                    <span className="block text-[11px] font-medium text-zinc-400">
-                      {t('calendar.epsPerSession')}
-                    </span>
-                    <select
-                      aria-label="Episodes per Session"
-                      value={draftPrefs.episodesPerSession}
-                      onChange={(e) =>
-                        setDraftPrefs((p) => ({
-                          ...p,
-                          episodesPerSession: Number(e.target.value) || 1,
-                        }))
-                      }
-                      className="w-full min-h-10 px-3 py-2 bg-[#0d0f14] border border-zinc-800 rounded-xl text-base sm:text-xs text-zinc-100"
-                    >
-                      <option value="1">
-                        {t('calendar.epsPerDay', { n: 1 })}
-                      </option>
-                      <option value="2">
-                        {t('calendar.epsPerDay', { n: 2 })}
-                      </option>
-                      <option value="3">
-                        {t('calendar.epsPerDay', { n: 3 })}
-                      </option>
-                      <option value="4">
-                        {t('calendar.epsPerDay', { n: 4 })}
-                      </option>
-                    </select>
-                  </label>
-                </div>
-
-                <label className="inline-flex items-center gap-2.5 text-xs text-zinc-300 cursor-pointer min-h-9">
-                  <input
-                    type="checkbox"
-                    checked={draftPrefs.alternateMediaTypes}
-                    onChange={(e) =>
-                      setDraftPrefs((p) => ({
-                        ...p,
-                        alternateMediaTypes: e.target.checked,
-                      }))
-                    }
-                    className="w-4 h-4 rounded border-zinc-700 bg-[#0d0f14] text-amber-500"
-                  />
-                  {t('calendar.alternateLabel')}
-                </label>
-              </div>
-
-              {/* SECTION 2: Simple One-Off Calendar (Specific Date Overrides) */}
-              <div className="pt-5 border-t border-zinc-800/80 space-y-3.5">
-                <div className="space-y-0.5">
-                  <div className="flex items-center gap-1.5">
-                    <CalendarDays className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                    <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-200">
-                      {t('calendar.oneOffSectionTitle')}
-                    </h3>
-                  </div>
-                  <p className="text-xs text-zinc-500">
-                    {t('calendar.oneOffSectionDesc')}
-                  </p>
-                </div>
-
-                {/* Compact Mini-Calendar inside Routine Modal */}
-                <div className="rounded-xl bg-[#0d0f14] border border-zinc-800/80 p-3 space-y-2.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-zinc-200">
-                      {formatMonthHeading(modalMonth, language)}
-                    </span>
-                    <div className="flex items-center gap-1">
-                      <button
-                        type="button"
-                        aria-label={t('calendar.prevMonth')}
-                        onClick={() => setModalMonth((m) => subMonths(m, 1))}
-                        className="w-7 h-7 inline-flex items-center justify-center rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 cursor-pointer"
-                      >
-                        <ChevronLeft className="w-4 h-4" />
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={t('calendar.nextMonth')}
-                        onClick={() => setModalMonth((m) => addMonths(m, 1))}
-                        className="w-7 h-7 inline-flex items-center justify-center rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 cursor-pointer"
-                      >
-                        <ChevronRight className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-7 gap-1">
-                    {weekdays.map((day) => (
-                      <div
-                        key={day.key}
-                        className="text-center text-[10px] font-medium text-zinc-500 py-0.5 select-none"
-                      >
-                        {day.short}
-                      </div>
-                    ))}
-                  </div>
-
-                  <div className="grid grid-cols-7 gap-1">
-                    {modalMonthDays.map((dateObj) => {
-                      const iso = format(dateObj, 'yyyy-MM-dd');
-                      const inMonth = isSameMonth(dateObj, modalMonth);
-                      const isPast = iso < todayIso;
-                      const isTodayCell = iso === todayIso;
-                      const weekdayKey = String(dateObj.getDay()) as WeekdayKey;
-                      const baseHours = draftPrefs.weeklyHours[weekdayKey] ?? 0;
-                      const hasOverride = Object.prototype.hasOwnProperty.call(
-                        draftPrefs.dateOverrides ?? {},
-                        iso,
-                      );
-                      const overrideHours = draftPrefs.dateOverrides?.[iso];
-                      const isExtra =
-                        hasOverride && (overrideHours ?? 0) > 0;
-                      const isSkipped = hasOverride && overrideHours === 0;
-                      const isNormalRoutine = !hasOverride && baseHours > 0;
-
-                      return (
-                        <button
-                          key={iso}
-                          type="button"
-                          disabled={isPast}
-                          aria-pressed={hasOverride}
-                          aria-label={formatCalendarDate(
-                            dateObj,
-                            language,
-                            true,
-                          )}
-                          onClick={() => toggleDateOverride(dateObj, iso)}
-                          className={`relative h-9 rounded-lg flex flex-col items-center justify-center gap-0.5 text-xs transition-colors ${
-                            isPast
-                              ? 'text-zinc-700 cursor-not-allowed'
-                              : isExtra
-                                ? 'bg-emerald-500/20 text-emerald-200 border border-emerald-500/50 font-semibold cursor-pointer hover:bg-emerald-500/30'
-                                : isSkipped
-                                  ? 'bg-rose-500/10 text-rose-300/80 border border-rose-500/30 line-through cursor-pointer hover:bg-rose-500/20'
-                                  : isTodayCell
-                                    ? 'bg-amber-500/10 text-amber-300 ring-1 ring-amber-500/40 font-semibold cursor-pointer hover:bg-amber-500/20'
-                                    : inMonth
-                                      ? isNormalRoutine
-                                        ? 'bg-amber-500/10 text-zinc-100 cursor-pointer hover:bg-amber-500/20'
-                                        : 'text-zinc-400 cursor-pointer hover:bg-zinc-800 hover:text-zinc-100'
-                                      : 'text-zinc-600 cursor-pointer hover:bg-zinc-800/40'
-                          }`}
-                        >
-                          <span className="leading-none">
-                            {format(dateObj, 'd')}
-                          </span>
-                          {!isPast && (
-                            <span className="h-1 flex items-center justify-center">
-                              {isExtra ? (
-                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                              ) : isNormalRoutine ? (
-                                <span className="w-1 h-1 rounded-full bg-amber-400/85" />
-                              ) : null}
-                            </span>
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {/* Mini Legend */}
-                  <div className="pt-2 border-t border-zinc-800/70 flex flex-wrap items-center gap-3 text-[10px] text-zinc-500">
-                    <span className="inline-flex items-center gap-1">
-                      <span className="w-1.5 h-1.5 rounded-full bg-amber-400/85" />
-                      {t('calendar.oneOffLegendRoutine')}
-                    </span>
-                    <span className="inline-flex items-center gap-1">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                      {t('calendar.oneOffLegendExtra')}
-                    </span>
-                    <span className="inline-flex items-center gap-1">
-                      <span className="w-1.5 h-1.5 rounded-full bg-rose-400/80" />
-                      {t('calendar.oneOffLegendOff')}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Active One-Off Override Chips */}
-                {draftOverridesEntries.length > 0 && (
-                  <ul className="space-y-2">
-                    {draftOverridesEntries.map(([iso, hours]) => {
-                      const parsed = parseISO(iso);
-                      const weekdayKey = String(parsed.getDay()) as WeekdayKey;
-                      const baseHours = draftPrefs.weeklyHours[weekdayKey] ?? 0;
-                      const isOff = hours === 0;
-                      const label = formatCalendarDate(parsed, language, false);
-
-                      return (
-                        <li
-                          key={iso}
-                          className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#0d0f14] border border-zinc-800/80 text-xs"
-                        >
-                          <div className="flex items-center gap-2 min-w-0">
-                            <span className="font-medium text-zinc-200 truncate">
-                              {label}
-                            </span>
-                            <span
-                              className={`shrink-0 px-1.5 py-0.5 rounded text-[10px] font-semibold ${
-                                isOff
-                                  ? 'bg-rose-500/15 text-rose-300 border border-rose-500/30'
-                                  : baseHours === 0
-                                    ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
-                                    : 'bg-indigo-500/15 text-indigo-300 border border-indigo-500/30'
-                              }`}
-                            >
-                              {isOff
-                                ? t('calendar.skippedDayBadge')
-                                : baseHours === 0
-                                  ? t('calendar.extraDayBadge')
-                                  : t('calendar.customHoursBadge')}
-                            </span>
-                          </div>
-
-                          <div className="flex items-center gap-2 shrink-0">
-                            {isOff ? (
-                              <button
-                                type="button"
-                                onClick={() => setDateOverrideHours(iso, 3)}
-                                className="px-2 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-[11px] text-zinc-300 cursor-pointer"
-                              >
-                                +3h
-                              </button>
-                            ) : (
-                              <div className="flex items-center gap-1">
-                                <input
-                                  type="number"
-                                  inputMode="decimal"
-                                  aria-label={`${label} hours`}
-                                  min={0.5}
-                                  max={16}
-                                  step={0.5}
-                                  value={hours}
-                                  onChange={(e) => {
-                                    const val = Number.parseFloat(
-                                      e.target.value,
-                                    );
-                                    if (Number.isFinite(val) && val > 0) {
-                                      setDateOverrideHours(iso, val);
-                                    }
-                                  }}
-                                  className="w-14 min-h-7 px-1.5 py-0.5 bg-[#161922] border border-zinc-700 rounded-md text-center text-xs font-semibold text-zinc-100"
-                                />
-                                <span className="text-[11px] text-zinc-400">
-                                  h
-                                </span>
-                                {baseHours > 0 && (
-                                  <button
-                                    type="button"
-                                    onClick={() => setDateOverrideHours(iso, 0)}
-                                    className="ml-1 px-2 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-[11px] text-zinc-300 cursor-pointer"
-                                  >
-                                    {t('calendar.makeDayOff')}
-                                  </button>
-                                )}
-                              </div>
-                            )}
-
-                            <button
-                              type="button"
-                              aria-label={`${t('calendar.restoreRoutineDay')} (${iso})`}
-                              title={t('calendar.restoreRoutineDay')}
-                              onClick={() => removeDateOverride(iso)}
-                              className="w-7 h-7 inline-flex items-center justify-center rounded-lg text-zinc-500 hover:text-zinc-100 hover:bg-zinc-800 cursor-pointer"
-                            >
-                              <X className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
-              </div>
-
-              {/* Modal Footer Actions */}
-              <div className="pt-3 border-t border-zinc-800/80 flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-2.5">
-                <div className="flex items-center justify-center sm:justify-start gap-2 text-xs text-zinc-400">
-                  <span>
-                    {t('calendar.hoursPerWeek', { hours: draftWeeklyHours })}
-                  </span>
-                  {draftOverridesEntries.length > 0 && (
-                    <span className="text-emerald-400 font-medium">
-                      ·{' '}
-                      {t('calendar.oneOffCount', {
-                        count: draftOverridesEntries.length,
-                      })}
-                    </span>
-                  )}
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    disabled={saving}
-                    onClick={closeRoutineModal}
-                    className="flex-1 sm:flex-none min-h-10 px-4 py-2 rounded-xl bg-zinc-800/80 hover:bg-zinc-700 disabled:opacity-50 text-zinc-200 font-medium text-xs transition-colors cursor-pointer"
-                  >
-                    {t('common.cancel')}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={saving}
-                    onClick={() => void persistPrefs(draftPrefs, true)}
-                    className="flex-1 sm:flex-none min-h-10 px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 active:scale-[0.99] disabled:opacity-50 text-zinc-950 font-semibold text-xs transition-all cursor-pointer"
-                  >
-                    {saving ? t('common.saving') : t('calendar.saveRoutine')}
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
+      {/* Standalone WatchConfirmModal fallback when parent doesn't supply onRequestWatchConfirm */}
+      {!onRequestWatchConfirm && (
+        <WatchConfirmModal
+          request={localWatchConfirm}
+          isBusy={isBusy}
+          onCancel={() => setLocalWatchConfirm(null)}
+        />
       )}
     </section>
   );

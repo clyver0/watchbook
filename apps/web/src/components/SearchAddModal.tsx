@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
+  Calendar,
   Check,
   Film,
   LayoutGrid,
@@ -15,14 +16,18 @@ import {
 import {
   getLocalIsoDate,
   type AddWatchItemRequest,
+  type IsoDateString,
   type MediaSearchResult,
   type MediaSearchType,
   type MediaType,
+  type SchedulePrefs,
+  type UpdateWatchItemRequest,
   type WatchItem,
 } from '@watchbook/shared';
 import { useI18n } from '../context/I18nContext';
 import { ApiError, api } from '../lib/api';
 import { MediaPoster } from './MediaPoster';
+import { QuickScheduleBar, type QuickAddOptions } from './QuickScheduleBar';
 import { TitleDetailModal } from './TitleDetailModal';
 
 interface SearchAddModalProps {
@@ -30,9 +35,15 @@ interface SearchAddModalProps {
   teamId: string;
   country: string;
   existingItems?: WatchItem[];
+  schedulePrefs?: SchedulePrefs;
   onClose: () => void;
   onAdd: (payload: AddWatchItemRequest) => Promise<unknown>;
   onRemove?: (itemId: string) => Promise<unknown> | void;
+  onUpdateItem?: (
+    itemId: string,
+    patch: UpdateWatchItemRequest,
+  ) => Promise<unknown>;
+  onMoveToTop?: (itemId: string) => Promise<unknown>;
 }
 
 const DEBOUNCE_MS = 250;
@@ -62,9 +73,12 @@ export function SearchAddModal({
   teamId,
   country,
   existingItems = [],
+  schedulePrefs,
   onClose,
   onAdd,
   onRemove,
+  onUpdateItem,
+  onMoveToTop,
 }: SearchAddModalProps) {
   const { t } = useI18n();
   const [query, setQuery] = useState('');
@@ -73,10 +87,17 @@ export function SearchAddModal({
   const [actionError, setActionError] = useState<string | null>(null);
   const [addingKey, setAddingKey] = useState<string | null>(null);
   const [removingKey, setRemovingKey] = useState<string | null>(null);
+  const [updatingKey, setUpdatingKey] = useState<string | null>(null);
   const [addedKeys, setAddedKeys] = useState<Set<string>>(() => new Set());
   const [addedItemIds, setAddedItemIds] = useState<Map<string, string>>(
     () => new Map(),
   );
+  const [expandedQuickKeys, setExpandedQuickKeys] = useState<Set<string>>(
+    () => new Set(),
+  );
+  const [quickOptionsByKey, setQuickOptionsByKey] = useState<
+    Record<string, QuickAddOptions>
+  >({});
   const [detailTarget, setDetailTarget] = useState<{
     item: MediaSearchResult;
     key: string;
@@ -88,6 +109,9 @@ export function SearchAddModal({
   const [manualType, setManualType] = useState<MediaType>('movie');
   const [manualYear, setManualYear] = useState('');
   const [manualNotes, setManualNotes] = useState('');
+  const [manualQuick, setManualQuick] = useState<QuickAddOptions>({
+    scheduledDate: null,
+  });
 
   // Debounce live typing
   useEffect(() => {
@@ -141,6 +165,14 @@ export function SearchAddModal({
       );
     }
     return { byImdb, byTitle };
+  }, [existingItems]);
+
+  const existingItemById = useMemo(() => {
+    const map = new Map<string, WatchItem>();
+    for (const item of existingItems) {
+      map.set(item.id, item);
+    }
+    return map;
   }, [existingItems]);
 
   if (!isOpen) return null;
@@ -208,11 +240,45 @@ export function SearchAddModal({
     return { status: 'none' };
   };
 
-  const handleAddResult = async (r: MediaSearchResult, key: string) => {
+  const getQuickOptions = (key: string, existingItem?: WatchItem): QuickAddOptions => {
+    const local = quickOptionsByKey[key];
+    if (local) return local;
+    if (existingItem) {
+      return {
+        scheduledDate: existingItem.scheduledDate ?? null,
+        placeAtTop: existingItem.position === 0,
+        status: existingItem.status === 'watching' ? 'watching' : 'queued',
+        currentSeason: existingItem.seriesProgress?.currentSeason ?? 1,
+        currentEpisode: existingItem.seriesProgress?.currentEpisode ?? 0,
+        notes: existingItem.notes ?? '',
+      };
+    }
+    return { scheduledDate: null };
+  };
+
+  const setQuickOptions = (key: string, next: QuickAddOptions) => {
+    setQuickOptionsByKey((prev) => ({ ...prev, [key]: next }));
+  };
+
+  const toggleQuickExpand = (key: string) => {
+    setExpandedQuickKeys((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
+
+  const handleAddResult = async (
+    r: MediaSearchResult,
+    key: string,
+    overrideQuick?: QuickAddOptions,
+  ) => {
     setActionError(null);
     setAddingKey(key);
+    const opts = overrideQuick ?? quickOptionsByKey[key];
     try {
-      const res = (await onAdd({
+      const payload: AddWatchItemRequest = {
         teamId,
         mediaType: r.mediaType,
         title: r.title,
@@ -222,7 +288,24 @@ export function SearchAddModal({
         externalIds: r.externalIds,
         country,
         clientToday: getLocalIsoDate(),
-      })) as { item?: { id?: string } } | undefined;
+        ...(opts?.scheduledDate ? { scheduledDate: opts.scheduledDate } : {}),
+        ...(opts?.placeAtTop ? { placeAtTop: true } : {}),
+        ...(opts?.status === 'watching' ? { status: 'watching' } : {}),
+        ...(opts?.notes?.trim() ? { notes: opts.notes.trim() } : {}),
+        ...(r.mediaType === 'series' &&
+        opts &&
+        ((opts.currentSeason ?? 1) > 1 || (opts.currentEpisode ?? 0) > 0)
+          ? {
+              seriesProgress: {
+                currentSeason: Math.max(1, opts.currentSeason ?? 1),
+                currentEpisode: Math.max(0, opts.currentEpisode ?? 0),
+              },
+            }
+          : {}),
+      };
+      const res = (await onAdd(payload)) as
+        | { item?: { id?: string } }
+        | undefined;
       const createdId = res?.item?.id;
       if (createdId) {
         setAddedItemIds((prev) => {
@@ -231,7 +314,16 @@ export function SearchAddModal({
           return next;
         });
       }
+      if (overrideQuick) {
+        setQuickOptions(key, overrideQuick);
+      }
       setAddedKeys((prev) => {
+        const next = new Set(prev);
+        next.add(key);
+        return next;
+      });
+      // Auto-expand the post-add quick-schedule strip so user can pick a day in 1 tap
+      setExpandedQuickKeys((prev) => {
         const next = new Set(prev);
         next.add(key);
         return next;
@@ -242,6 +334,85 @@ export function SearchAddModal({
       );
     } finally {
       setAddingKey(null);
+    }
+  };
+
+  const handleQuickDateUpdate = async (
+    key: string,
+    itemId: string,
+    date: IsoDateString | null,
+  ) => {
+    if (!onUpdateItem) return;
+    setActionError(null);
+    setUpdatingKey(key);
+    try {
+      const existing = existingItemById.get(itemId);
+      await onUpdateItem(itemId, {
+        scheduledDate: date,
+        ...(existing ? { expectedItemVersion: existing.version } : {}),
+      });
+    } catch (err) {
+      setActionError(
+        err instanceof ApiError ? err.message : 'Failed to schedule item',
+      );
+    } finally {
+      setUpdatingKey(null);
+    }
+  };
+
+  const handleQuickMoveToTop = async (key: string, itemId: string) => {
+    if (!onMoveToTop) return;
+    setActionError(null);
+    setUpdatingKey(key);
+    try {
+      await onMoveToTop(itemId);
+    } catch (err) {
+      setActionError(
+        err instanceof ApiError ? err.message : 'Failed to reorder item',
+      );
+    } finally {
+      setUpdatingKey(null);
+    }
+  };
+
+  const handleQuickExtrasSave = async (
+    key: string,
+    itemId: string,
+    mediaType: MediaType,
+    extras: {
+      status: 'queued' | 'watching';
+      currentSeason?: number;
+      currentEpisode?: number;
+      notes?: string;
+    },
+  ) => {
+    if (!onUpdateItem) return;
+    setActionError(null);
+    setUpdatingKey(key);
+    try {
+      const existing = existingItemById.get(itemId);
+      const patch: UpdateWatchItemRequest = {
+        status: extras.status,
+        notes: extras.notes?.trim() ? extras.notes.trim() : null,
+        ...(mediaType === 'series'
+          ? {
+              seriesProgress: {
+                currentSeason: Math.max(1, extras.currentSeason ?? 1),
+                currentEpisode: Math.max(0, extras.currentEpisode ?? 0),
+                watchedEpisodes: existing?.seriesProgress?.watchedEpisodes,
+                totalEpisodes: existing?.seriesProgress?.totalEpisodes,
+              },
+            }
+          : {}),
+        ...(existing ? { expectedItemVersion: existing.version } : {}),
+      };
+      await onUpdateItem(itemId, patch);
+    } catch (err) {
+      setActionError(
+        err instanceof ApiError ? err.message : 'Failed to update item',
+      );
+    } finally {
+      setUpdatingKey(null);
     }
   };
 
@@ -298,13 +469,27 @@ export function SearchAddModal({
         mediaType: manualType,
         title: manualTitle.trim(),
         year: Number.isFinite(parsedYear) ? parsedYear : undefined,
-        notes: manualNotes.trim() || undefined,
+        notes: (manualNotes.trim() || manualQuick.notes?.trim()) || undefined,
+        scheduledDate: manualQuick.scheduledDate ?? undefined,
+        placeAtTop: manualQuick.placeAtTop || undefined,
+        status: manualQuick.status === 'watching' ? 'watching' : undefined,
+        ...(manualType === 'series' &&
+        ((manualQuick.currentSeason ?? 1) > 1 ||
+          (manualQuick.currentEpisode ?? 0) > 0)
+          ? {
+              seriesProgress: {
+                currentSeason: Math.max(1, manualQuick.currentSeason ?? 1),
+                currentEpisode: Math.max(0, manualQuick.currentEpisode ?? 0),
+              },
+            }
+          : {}),
         country,
         clientToday: getLocalIsoDate(),
       });
       setManualTitle('');
       setManualYear('');
       setManualNotes('');
+      setManualQuick({ scheduledDate: null });
       setShowManual(false);
       onClose();
     } catch (err) {
@@ -324,33 +509,33 @@ export function SearchAddModal({
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-end sm:items-center justify-center p-0 sm:p-4"
+      className="fixed inset-0 z-50 br-modal-backdrop flex items-end sm:items-center justify-center p-0 sm:p-4"
     >
-      <div className="w-full sm:max-w-2xl bg-[#141720] border-t sm:border border-zinc-800/90 rounded-t-3xl sm:rounded-2xl shadow-2xl shadow-black/60 h-[92dvh] sm:h-auto sm:max-h-[88vh] flex flex-col overflow-hidden">
+      <div className="w-full sm:max-w-2xl br-modal border-t sm:border rounded-t-3xl sm:rounded-2xl h-[92dvh] sm:h-auto sm:max-h-[88vh] flex flex-col overflow-hidden">
         {/* Spotlight Search Header */}
-        <div className="shrink-0 p-4 sm:p-5 pt-2.5 sm:pt-5 border-b border-zinc-800/80 space-y-3 bg-gradient-to-b from-[#1a1e2a] to-[#141720]">
+        <div className="shrink-0 p-4 sm:p-5 pt-2.5 sm:pt-5 br-modal-header space-y-3">
           <div
             aria-hidden="true"
-            className="sm:hidden w-10 h-1 rounded-full bg-zinc-700/90 mx-auto"
+            className="sm:hidden w-10 h-1 rounded-full bg-br-line-strong mx-auto"
           />
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2 min-w-0">
-              <div className="w-7 h-7 rounded-lg bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400 shrink-0">
+              <div className="w-7 h-7 rounded-lg bg-br-red-soft border border-br-red-line flex items-center justify-center text-br-red-text shrink-0">
                 <Sparkles className="w-3.5 h-3.5" />
               </div>
-              <h2 className="text-base font-semibold text-zinc-100 truncate">
+              <h2 className="text-base font-semibold text-br-ink truncate">
                 {t('search.title')}
               </h2>
             </div>
             <div className="flex items-center gap-2 shrink-0">
-              <kbd className="hidden sm:inline-flex items-center px-1.5 py-0.5 text-[10px] font-medium text-zinc-500 bg-zinc-900 border border-zinc-800 rounded">
+              <kbd className="hidden sm:inline-flex items-center px-1.5 py-0.5 text-[10px] font-medium text-br-ink-3 bg-br-base border border-br-line rounded">
                 ESC
               </kbd>
               <button
                 type="button"
                 aria-label="Close search modal"
                 onClick={onClose}
-                className="w-10 h-10 sm:w-9 sm:h-9 flex items-center justify-center rounded-xl text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800/80 transition-colors cursor-pointer"
+                className="w-10 h-10 sm:w-9 sm:h-9 flex items-center justify-center rounded-xl text-br-ink-2 hover:text-br-ink hover:bg-br-overlay transition-colors cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -359,9 +544,9 @@ export function SearchAddModal({
 
           <form onSubmit={handleSubmit} className="space-y-2.5">
             <div className="relative group">
-              <div className="absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-500 group-focus-within:text-amber-400 transition-colors pointer-events-none">
+              <div className="absolute left-3.5 top-1/2 -translate-y-1/2 text-br-ink-3 group-focus-within:text-br-cyan-text transition-colors pointer-events-none">
                 {isSearching ? (
-                  <Loader2 className="w-4 h-4 animate-spin text-amber-400" />
+                  <Loader2 className="w-4 h-4 animate-spin text-br-cyan-text" />
                 ) : (
                   <Search className="w-4 h-4" />
                 )}
@@ -373,14 +558,14 @@ export function SearchAddModal({
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder={t('search.placeholder')}
-                className="w-full min-h-11 pl-10 pr-11 py-2.5 bg-[#0c0e14] border border-zinc-800 rounded-xl text-base sm:text-sm text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-amber-500/70 focus:ring-2 focus:ring-amber-500/15 transition-all"
+                className="w-full min-h-11 pl-10 pr-11 py-2.5 br-input rounded-xl text-base sm:text-sm placeholder:text-br-ink-3"
               />
               {query && (
                 <button
                   type="button"
                   aria-label="Clear search"
                   onClick={handleClearQuery}
-                  className="absolute right-1.5 top-1/2 -translate-y-1/2 w-8 h-8 flex items-center justify-center rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 transition-colors cursor-pointer"
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 w-8 h-8 flex items-center justify-center rounded-lg text-br-ink-2 hover:text-br-ink hover:bg-br-overlay transition-colors cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -391,7 +576,7 @@ export function SearchAddModal({
               <div
                 role="tablist"
                 aria-label="Filter media type"
-                className="flex p-1 bg-[#0c0e14] rounded-xl border border-zinc-800/90 w-full sm:w-auto"
+                className="flex p-1 br-recessed rounded-xl w-full sm:w-auto"
               >
                 {FILTER_TABS.map(({ id, icon: Icon }) => {
                   const active = searchType === id;
@@ -410,8 +595,8 @@ export function SearchAddModal({
                       onClick={() => handleSelectType(id)}
                       className={`flex-1 sm:flex-none min-h-8 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer ${
                         active
-                          ? 'bg-amber-500/15 text-amber-300 border border-amber-500/30 shadow-sm'
-                          : 'text-zinc-400 hover:text-zinc-200 border border-transparent'
+                          ? 'bg-br-cyan-soft text-br-cyan-text border border-br-cyan-line shadow-sm'
+                          : 'text-br-ink-2 hover:text-br-ink border border-transparent'
                       }`}
                     >
                       <Icon className="w-3.5 h-3.5 shrink-0" />
@@ -423,7 +608,7 @@ export function SearchAddModal({
 
               <div className="flex items-center justify-between sm:justify-end gap-3">
                 {hasSearched && !isSearching && results.length > 0 && (
-                  <span className="text-[11px] text-zinc-500">
+                  <span className="text-[11px] text-br-ink-3">
                     {results.length === 1
                       ? t('search.resultsOne')
                       : t('search.resultsMany', { count: results.length })}
@@ -432,7 +617,7 @@ export function SearchAddModal({
                 <button
                   type="button"
                   onClick={handleToggleManual}
-                  className="min-h-8 px-2 py-1 rounded-lg text-xs text-amber-400/90 hover:text-amber-300 hover:bg-amber-500/10 underline underline-offset-2 cursor-pointer"
+                  className="min-h-8 px-2 py-1 rounded-lg text-xs text-br-cyan-text hover:bg-br-cyan-soft underline underline-offset-2 cursor-pointer"
                 >
                   {showManual
                     ? t('search.hideManual')
@@ -451,7 +636,7 @@ export function SearchAddModal({
           {error && (
             <div
               role="alert"
-              className="text-xs text-rose-300 bg-rose-500/10 border border-rose-500/30 rounded-xl px-3.5 py-2.5"
+              className="text-xs text-br-danger-text bg-br-danger-soft border border-br-danger-line rounded-xl px-3.5 py-2.5"
             >
               {error}
             </div>
@@ -460,9 +645,9 @@ export function SearchAddModal({
           {showManual && (
             <form
               onSubmit={handleAddManual}
-              className="p-4 rounded-xl bg-[#0c0e14] border border-zinc-800 space-y-3"
+              className="p-4 rounded-xl br-recessed space-y-3"
             >
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-br-ink-2">
                 {t('search.customEntry')}
               </h3>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
@@ -472,12 +657,12 @@ export function SearchAddModal({
                   value={manualTitle}
                   onChange={(e) => setManualTitle(e.target.value)}
                   placeholder={t('search.titlePlaceholder')}
-                  className="sm:col-span-2 min-h-10 px-3 py-2 bg-[#161922] border border-zinc-800 rounded-lg text-base sm:text-sm text-zinc-100"
+                  className="sm:col-span-2 min-h-10 px-3 py-2 br-input rounded-lg text-base sm:text-sm"
                 />
                 <select
                   value={manualType}
                   onChange={(e) => setManualType(e.target.value as MediaType)}
-                  className="min-h-10 px-3 py-2 bg-[#161922] border border-zinc-800 rounded-lg text-base sm:text-sm text-zinc-100"
+                  className="min-h-10 px-3 py-2 br-input rounded-lg text-base sm:text-sm"
                 >
                   <option value="movie">{t('common.movie')}</option>
                   <option value="series">{t('common.series')}</option>
@@ -492,20 +677,28 @@ export function SearchAddModal({
                   value={manualYear}
                   onChange={(e) => setManualYear(e.target.value)}
                   placeholder={t('search.yearOptional')}
-                  className="min-h-10 px-3 py-2 bg-[#161922] border border-zinc-800 rounded-lg text-base sm:text-sm text-zinc-100"
+                  className="min-h-10 px-3 py-2 br-input rounded-lg text-base sm:text-sm"
                 />
                 <input
                   type="text"
                   value={manualNotes}
                   onChange={(e) => setManualNotes(e.target.value)}
                   placeholder={t('search.notesOptional')}
-                  className="sm:col-span-2 min-h-10 px-3 py-2 bg-[#161922] border border-zinc-800 rounded-lg text-base sm:text-sm text-zinc-100"
+                  className="sm:col-span-2 min-h-10 px-3 py-2 br-input rounded-lg text-base sm:text-sm"
                 />
               </div>
+              <QuickScheduleBar
+                value={manualQuick}
+                onChange={setManualQuick}
+                mediaType={manualType}
+                schedulePrefs={schedulePrefs}
+                compact
+                isBusy={addingKey === 'manual'}
+              />
               <button
                 type="submit"
                 disabled={addingKey === 'manual'}
-                className="w-full sm:w-auto min-h-10 px-4 py-2 rounded-xl sm:rounded-lg bg-amber-500 hover:bg-amber-400 text-zinc-950 font-semibold text-xs cursor-pointer"
+                className="w-full sm:w-auto min-h-10 px-4 py-2 rounded-xl sm:rounded-lg br-btn-primary font-semibold text-xs cursor-pointer"
               >
                 {addingKey === 'manual'
                   ? t('search.adding')
@@ -518,10 +711,10 @@ export function SearchAddModal({
           {!trimmedQuery && !showManual && (
             <div className="py-6 text-center space-y-4">
               <div className="space-y-1">
-                <p className="text-sm font-medium text-zinc-300">
+                <p className="text-sm font-medium text-br-ink">
                   {t('search.idleTitle')}
                 </p>
-                <p className="text-xs text-zinc-500">
+                <p className="text-xs text-br-ink-2">
                   {t('search.idleDesc')}
                 </p>
               </div>
@@ -531,7 +724,7 @@ export function SearchAddModal({
                     key={s}
                     type="button"
                     onClick={() => handlePickSuggestion(s)}
-                    className="min-h-9 px-3.5 py-1.5 rounded-full bg-[#0c0e14] hover:bg-zinc-800/90 border border-zinc-800 hover:border-amber-500/40 text-xs text-zinc-300 hover:text-amber-300 transition-colors cursor-pointer"
+                    className="min-h-9 px-3.5 py-1.5 rounded-full br-recessed hover:bg-br-cyan-soft hover:border-br-cyan-line text-xs text-br-ink-2 hover:text-br-cyan-text transition-colors cursor-pointer"
                   >
                     {s}
                   </button>
@@ -544,7 +737,7 @@ export function SearchAddModal({
           {trimmedQuery.length > 0 &&
             trimmedQuery.length < MIN_LIVE_QUERY_LENGTH &&
             !debouncedQuery && (
-              <p className="py-6 text-center text-xs text-zinc-500">
+              <p className="py-6 text-center text-xs text-br-ink-3">
                 {t('search.keepTyping', { query: trimmedQuery })}
               </p>
             )}
@@ -558,14 +751,14 @@ export function SearchAddModal({
               {[0, 1, 2, 3].map((idx) => (
                 <li
                   key={idx}
-                  className="p-3 rounded-xl bg-[#0c0e14] border border-zinc-800/70 flex items-center gap-3.5"
+                  className="p-3 rounded-xl br-recessed flex items-center gap-3.5"
                 >
-                  <div className="shrink-0 w-12 h-18 rounded-lg bg-zinc-800/80" />
+                  <div className="shrink-0 w-12 h-18 rounded-lg bg-br-raised" />
                   <div className="flex-1 min-w-0 space-y-2">
-                    <div className="h-4 w-3/4 max-w-44 rounded bg-zinc-800/80" />
-                    <div className="h-3 w-full max-w-xs rounded bg-zinc-800/50" />
+                    <div className="h-4 w-3/4 max-w-44 rounded bg-br-raised" />
+                    <div className="h-3 w-full max-w-xs rounded bg-br-raised/60" />
                   </div>
-                  <div className="shrink-0 w-16 h-9 rounded-xl bg-zinc-800/80" />
+                  <div className="shrink-0 w-16 h-9 rounded-xl bg-br-raised" />
                 </li>
               ))}
             </ul>
@@ -574,13 +767,13 @@ export function SearchAddModal({
           {/* Empty results */}
           {!isSearching && hasSearched && results.length === 0 && (
             <div className="py-8 text-center space-y-3">
-              <p className="text-sm text-zinc-400">
+              <p className="text-sm text-br-ink-2">
                 {t('search.noResults', { query: debouncedQuery })}
               </p>
               <button
                 type="button"
                 onClick={handleToggleManual}
-                className="min-h-10 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-medium text-amber-300 border border-zinc-700 cursor-pointer"
+                className="min-h-10 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-br-cyan-soft hover:bg-br-cyan-soft-hover text-xs font-medium text-br-cyan-text border border-br-cyan-line cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
                 {t('search.addManuallyCta', { query: debouncedQuery })}
@@ -602,115 +795,201 @@ export function SearchAddModal({
                 const isCompleted = tracked.status === 'completed';
                 const isAdding = addingKey === key;
                 const isRemoving = removingKey === key;
+                const isUpdating = updatingKey === key;
+                const existingItem = tracked.id
+                  ? existingItemById.get(tracked.id)
+                  : undefined;
+                const quickOpts = getQuickOptions(key, existingItem);
+                const showQuickStrip =
+                  !isCompleted &&
+                  (expandedQuickKeys.has(key) ||
+                    (isAdded && addedKeys.has(key)));
 
                 return (
                   <li
                     key={key}
                     onClick={(e) => {
-                      if ((e.target as HTMLElement).closest('a, button')) return;
+                      if (
+                        (e.target as HTMLElement).closest(
+                          'a, button, input, label',
+                        )
+                      ) {
+                        return;
+                      }
                       setDetailTarget({ item: r, key });
                     }}
-                    className="group p-3 rounded-xl bg-[#0c0e14] hover:bg-[#111520] border border-zinc-800/80 hover:border-amber-500/35 flex flex-col sm:flex-row sm:items-center gap-3 transition-all cursor-pointer"
+                    className="group p-3 rounded-xl br-recessed hover:bg-br-raised/70 hover:border-br-cyan-line flex flex-col gap-2.5 transition-all cursor-pointer"
                   >
-                    <div className="flex items-start gap-3 flex-1 min-w-0">
-                      <MediaPoster
-                        src={r.posterUrl}
-                        title={r.title}
-                        mediaType={r.mediaType}
-                        year={r.year}
-                        size="md"
-                        className="shrink-0 w-12 h-[72px] rounded-lg shadow-sm"
-                      />
+                    <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                      <div className="flex items-start gap-3 flex-1 min-w-0">
+                        <MediaPoster
+                          src={r.posterUrl}
+                          title={r.title}
+                          mediaType={r.mediaType}
+                          year={r.year}
+                          size="md"
+                          className="shrink-0 w-12 h-[72px] rounded-lg shadow-sm"
+                        />
 
-                      <div className="flex-1 min-w-0 space-y-1">
-                        <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-1">
+                        <div className="flex-1 min-w-0 space-y-1">
+                          <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-1">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setDetailTarget({ item: r, key });
+                              }}
+                              className="text-left max-w-full cursor-pointer focus:outline-none focus:underline"
+                            >
+                              <h3 className="text-sm font-semibold text-br-ink group-hover:text-br-cyan-text transition-colors leading-snug line-clamp-2 sm:line-clamp-1">
+                                {r.title}
+                              </h3>
+                            </button>
+                            {r.year && (
+                              <span className="text-xs text-br-ink-3 shrink-0">
+                                ({r.year})
+                              </span>
+                            )}
+                            <span
+                              className={`shrink-0 inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] uppercase font-semibold tracking-wide ${
+                                r.mediaType === 'series'
+                                  ? 'bg-br-cyan-soft text-br-cyan-text border border-br-cyan-line'
+                                  : 'bg-br-red-soft text-br-red-text border border-br-red-line'
+                              }`}
+                            >
+                              {r.mediaType === 'series'
+                                ? t('common.series')
+                                : t('common.movie')}
+                            </span>
+                          </div>
+                          {r.overview && (
+                            <p className="text-xs text-br-ink-2 line-clamp-2 leading-relaxed">
+                              {r.overview}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+
+                      {isAdded ? (
+                        <div className="w-full sm:w-auto shrink-0 flex items-center gap-1.5">
+                          <span className="flex-1 sm:flex-none min-h-10 sm:min-h-9 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-br-success-soft text-br-success-text border border-br-success-line">
+                            <Check className="w-3.5 h-3.5" /> {t('search.added')}
+                          </span>
+                          {onUpdateItem && tracked.id && !showQuickStrip && (
+                            <button
+                              type="button"
+                              aria-label={t('quickSchedule.pickDay')}
+                              title={t('quickSchedule.pickDay')}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                toggleQuickExpand(key);
+                              }}
+                              className="w-10 h-10 sm:w-auto sm:h-auto sm:p-2 inline-flex items-center justify-center rounded-xl bg-br-cyan-soft hover:bg-br-cyan-soft-hover text-br-cyan-text border border-br-cyan-line transition-all cursor-pointer"
+                            >
+                              <Calendar className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                          {onRemove && tracked.id && (
+                            <button
+                              type="button"
+                              disabled={isRemoving}
+                              aria-label={t('search.removeFromQueue')}
+                              title={t('search.removeFromQueue')}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                void handleRemoveResult(r, key);
+                              }}
+                              className="w-10 h-10 sm:w-auto sm:h-auto sm:p-2 inline-flex items-center justify-center rounded-xl br-recessed hover:bg-br-danger-soft active:scale-95 disabled:opacity-60 text-br-ink-3 hover:text-br-danger-text hover:border-br-danger-line transition-all cursor-pointer"
+                            >
+                              {isRemoving ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <Trash2 className="w-3.5 h-3.5" />
+                              )}
+                            </button>
+                          )}
+                        </div>
+                      ) : isCompleted ? (
+                        <span className="w-full sm:w-auto min-h-10 sm:min-h-9 shrink-0 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-br-cyan-soft text-br-cyan-text border border-br-cyan-line">
+                          <Check className="w-3.5 h-3.5" /> {t('discover.watched')}
+                        </span>
+                      ) : (
+                        <div className="w-full sm:w-auto shrink-0 flex items-center gap-1.5">
                           <button
                             type="button"
+                            aria-label={t('quickSchedule.configureBeforeAdd')}
+                            title={t('quickSchedule.configureBeforeAdd')}
+                            aria-expanded={showQuickStrip}
                             onClick={(e) => {
                               e.stopPropagation();
-                              setDetailTarget({ item: r, key });
+                              toggleQuickExpand(key);
                             }}
-                            className="text-left max-w-full cursor-pointer focus:outline-none focus:underline"
-                          >
-                            <h3 className="text-sm font-semibold text-zinc-100 group-hover:text-amber-100 transition-colors leading-snug line-clamp-2 sm:line-clamp-1">
-                              {r.title}
-                            </h3>
-                          </button>
-                          {r.year && (
-                            <span className="text-xs text-zinc-500 shrink-0">
-                              ({r.year})
-                            </span>
-                          )}
-                          <span
-                            className={`shrink-0 inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] uppercase font-semibold tracking-wide ${
-                              r.mediaType === 'series'
-                                ? 'bg-indigo-500/15 text-indigo-300 border border-indigo-500/25'
-                                : 'bg-amber-500/15 text-amber-300 border border-amber-500/25'
+                            className={`w-10 h-10 sm:w-9 sm:h-9 shrink-0 inline-flex items-center justify-center rounded-xl border transition-all cursor-pointer ${
+                              showQuickStrip || quickOpts.scheduledDate
+                                ? 'bg-br-cyan-soft text-br-cyan-text border-br-cyan-line'
+                                : 'bg-br-surface text-br-ink-2 border-br-line hover:text-br-cyan-text hover:border-br-cyan-line'
                             }`}
                           >
-                            {r.mediaType === 'series'
-                              ? t('common.series')
-                              : t('common.movie')}
-                          </span>
-                        </div>
-                        {r.overview && (
-                          <p className="text-xs text-zinc-400 line-clamp-2 leading-relaxed">
-                            {r.overview}
-                          </p>
-                        )}
-                      </div>
-                    </div>
-
-                    {isAdded ? (
-                      <div className="w-full sm:w-auto shrink-0 flex items-center gap-1.5">
-                        <span className="flex-1 sm:flex-none min-h-10 sm:min-h-9 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
-                          <Check className="w-3.5 h-3.5" /> {t('search.added')}
-                        </span>
-                        {onRemove && tracked.id && (
+                            <Calendar className="w-3.5 h-3.5" />
+                          </button>
                           <button
                             type="button"
-                            disabled={isRemoving}
-                            aria-label={t('search.removeFromQueue')}
-                            title={t('search.removeFromQueue')}
+                            disabled={isAdding}
                             onClick={(e) => {
                               e.stopPropagation();
-                              void handleRemoveResult(r, key);
+                              void handleAddResult(r, key);
                             }}
-                            className="w-10 h-10 sm:w-auto sm:h-auto sm:p-2 inline-flex items-center justify-center rounded-xl bg-rose-500/10 hover:bg-rose-500/25 active:scale-95 disabled:opacity-60 text-rose-300 border border-rose-500/25 transition-all cursor-pointer"
+                            className="flex-1 sm:flex-none min-h-10 sm:min-h-9 shrink-0 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold cursor-pointer br-btn-primary active:scale-[0.98]"
                           >
-                            {isRemoving ? (
-                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            {isAdding ? (
+                              <>
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                {t('search.adding')}
+                              </>
                             ) : (
-                              <Trash2 className="w-3.5 h-3.5" />
+                              <>
+                                <Plus className="w-3.5 h-3.5" /> {t('nav.add')}
+                              </>
                             )}
                           </button>
-                        )}
+                        </div>
+                      )}
+                    </div>
+
+                    {showQuickStrip && (
+                      <div className="pt-2 border-t border-br-line-subtle">
+                        <QuickScheduleBar
+                          value={quickOpts}
+                          onChange={(next) => setQuickOptions(key, next)}
+                          mediaType={r.mediaType}
+                          schedulePrefs={schedulePrefs}
+                          compact
+                          isBusy={isAdding || isUpdating}
+                          isAtTop={existingItem?.position === 0}
+                          onSelectDateImmediate={
+                            isAdded && tracked.id && onUpdateItem
+                              ? (date) =>
+                                  handleQuickDateUpdate(key, tracked.id!, date)
+                              : undefined
+                          }
+                          onMoveToTopImmediate={
+                            isAdded && tracked.id && onMoveToTop
+                              ? () => handleQuickMoveToTop(key, tracked.id!)
+                              : undefined
+                          }
+                          onSaveExtrasImmediate={
+                            isAdded && tracked.id && onUpdateItem
+                              ? (extras) =>
+                                  handleQuickExtrasSave(
+                                    key,
+                                    tracked.id!,
+                                    r.mediaType,
+                                    extras,
+                                  )
+                              : undefined
+                          }
+                        />
                       </div>
-                    ) : isCompleted ? (
-                      <span className="w-full sm:w-auto min-h-10 sm:min-h-9 shrink-0 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">
-                        <Check className="w-3.5 h-3.5" /> {t('discover.watched')}
-                      </span>
-                    ) : (
-                      <button
-                        type="button"
-                        disabled={isAdding}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          void handleAddResult(r, key);
-                        }}
-                        className="w-full sm:w-auto min-h-10 sm:min-h-9 shrink-0 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer bg-amber-500 hover:bg-amber-400 active:scale-[0.98] text-zinc-950 shadow-sm shadow-amber-500/20"
-                      >
-                        {isAdding ? (
-                          <>
-                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                            {t('search.adding')}
-                          </>
-                        ) : (
-                          <>
-                            <Plus className="w-3.5 h-3.5" /> {t('nav.add')}
-                          </>
-                        )}
-                      </button>
                     )}
                   </li>
                 );
@@ -727,12 +1006,13 @@ export function SearchAddModal({
             ? getTrackedEntry(detailTarget.item, detailTarget.key).status
             : 'none'
         }
+        schedulePrefs={schedulePrefs}
         isAdding={Boolean(detailTarget && addingKey === detailTarget.key)}
         isRemoving={Boolean(detailTarget && removingKey === detailTarget.key)}
         onClose={() => setDetailTarget(null)}
-        onAdd={async (enrichedItem) => {
+        onAdd={async (enrichedItem, quickOptions) => {
           if (!detailTarget) return;
-          await handleAddResult(enrichedItem, detailTarget.key);
+          await handleAddResult(enrichedItem, detailTarget.key, quickOptions);
         }}
         onRemove={
           onRemove

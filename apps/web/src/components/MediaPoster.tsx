@@ -14,29 +14,29 @@ interface MediaPosterProps {
 
 const PALETTES = [
   {
-    bg: 'from-amber-500/25 via-zinc-900 to-zinc-950',
-    accent: 'text-amber-300/90',
-    ring: 'border-amber-500/20',
+    bg: 'from-[#241114] via-[#101724] to-[#06090f]',
+    accent: 'text-br-red-text',
+    ring: 'border-br-red-line',
   },
   {
-    bg: 'from-indigo-500/25 via-slate-900 to-zinc-950',
-    accent: 'text-indigo-300/90',
-    ring: 'border-indigo-500/20',
+    bg: 'from-[#0c2330] via-[#101724] to-[#06090f]',
+    accent: 'text-br-cyan-text',
+    ring: 'border-br-cyan-line',
   },
   {
-    bg: 'from-emerald-500/25 via-zinc-900 to-zinc-950',
-    accent: 'text-emerald-300/90',
-    ring: 'border-emerald-500/20',
+    bg: 'from-[#0b2422] via-[#101724] to-[#06090f]',
+    accent: 'text-br-success-text',
+    ring: 'border-br-success-line',
   },
   {
-    bg: 'from-violet-500/25 via-slate-900 to-zinc-950',
-    accent: 'text-violet-300/90',
-    ring: 'border-violet-500/20',
+    bg: 'from-[#1e1a12] via-[#101724] to-[#06090f]',
+    accent: 'text-br-gold-text',
+    ring: 'border-br-gold-line',
   },
   {
-    bg: 'from-rose-500/25 via-zinc-900 to-zinc-950',
-    accent: 'text-rose-300/90',
-    ring: 'border-rose-500/20',
+    bg: 'from-[#162233] via-[#0e1522] to-[#06090f]',
+    accent: 'text-br-steel-text',
+    ring: 'border-br-steel-line',
   },
 ] as const;
 
@@ -85,12 +85,12 @@ export function MediaPoster({
   if (showImage && normalizedSrc) {
     return (
       <div
-        className={`relative overflow-hidden bg-zinc-900 border border-zinc-800 ${className}`}
+        className={`relative overflow-hidden br-poster-frame ${className}`}
       >
         {!isLoaded && (
           <div
             aria-hidden="true"
-            className="absolute inset-0 bg-gradient-to-br from-zinc-800/80 via-zinc-900 to-zinc-950 animate-pulse"
+            className="absolute inset-0 bg-gradient-to-br from-br-raised via-br-base to-br-void animate-pulse"
           />
         )}
         <img
@@ -132,11 +132,11 @@ export function MediaPoster({
             {initials}
           </span>
           <div className="w-full space-y-0.5">
-            <p className="text-[10px] font-medium text-zinc-300/90 line-clamp-2 leading-tight">
+            <p className="text-[10px] font-medium text-br-ink/90 line-clamp-2 leading-tight">
               {title}
             </p>
             {year && (
-              <p className="text-[9px] text-zinc-500 font-medium">{year}</p>
+              <p className="text-[9px] text-br-ink-3 font-medium">{year}</p>
             )}
           </div>
         </div>
