@@ -1,7 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import {
   Download,
-  Film,
   Languages,
   Lock,
   Mail,
@@ -63,8 +62,12 @@ export function AuthScreen() {
 
       <div className="w-full max-w-md space-y-6">
         <div className="text-center space-y-2">
-          <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-br-red-soft border border-br-red-line text-br-red-text shadow-[0_12px_32px_-8px_rgba(204,30,44,0.5),inset_0_1px_0_rgba(255,168,174,0.2)]">
-            <Film className="w-7 h-7" />
+          <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl shadow-[0_12px_32px_-8px_rgba(204,30,44,0.45)]">
+            <img
+              src="/icon.svg"
+              alt="Watchbook"
+              className="w-16 h-16 rounded-2xl"
+            />
           </div>
           <h1 className="text-3xl font-bold tracking-tight text-br-ink">
             Watchbook

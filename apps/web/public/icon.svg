@@ -1,27 +1,94 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
   <defs>
-    <linearGradient id="brBg" x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#0b1320"/>
+    <linearGradient id="wbBg" x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0d1524"/>
       <stop offset="55%" stop-color="#06090f"/>
-      <stop offset="100%" stop-color="#14090d"/>
+      <stop offset="100%" stop-color="#12090e"/>
     </linearGradient>
-    <linearGradient id="brBorder" x1="28" y1="28" x2="484" y2="484" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#22c3e6" stop-opacity="0.65"/>
-      <stop offset="50%" stop-color="#1d2a40" stop-opacity="0.45"/>
-      <stop offset="100%" stop-color="#cc1e2c" stop-opacity="0.75"/>
+    <linearGradient id="wbBorder" x1="24" y1="24" x2="488" y2="488" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#22c3e6" stop-opacity="0.45"/>
+      <stop offset="50%" stop-color="#1d2a40" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="#cc1e2c" stop-opacity="0.55"/>
     </linearGradient>
-    <linearGradient id="brPlay" x1="222" y1="198" x2="318" y2="314" gradientUnits="userSpaceOnUse">
+    <linearGradient id="wbCover" x1="208" y1="118" x2="356" y2="412" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#f4f8fc"/>
+      <stop offset="100%" stop-color="#dfe9f4"/>
+    </linearGradient>
+    <linearGradient id="wbRed" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0%" stop-color="#e02938"/>
-      <stop offset="100%" stop-color="#b51623"/>
+      <stop offset="100%" stop-color="#bd1926"/>
     </linearGradient>
+    <linearGradient id="wbCyan" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#3cd6f5"/>
+      <stop offset="100%" stop-color="#1bb4d9"/>
+    </linearGradient>
+    <clipPath id="wbSpineClip">
+      <path d="M167 183 Q184 195 202 199 L202 393 Q184 389 167 377 Z"/>
+    </clipPath>
+    <clipPath id="wbScreenClip">
+      <path d="M234 214 C234 210 237 206 241 204 L323 167 C327 165 330 167 330 172 L330 220 C330 224 327 228 323 230 L241 267 C237 269 234 267 234 262 Z"/>
+    </clipPath>
   </defs>
-  <rect width="512" height="512" rx="112" fill="url(#brBg)"/>
-  <rect x="28" y="28" width="456" height="456" rx="92" fill="#101724" stroke="url(#brBorder)" stroke-width="8"/>
-  <path d="M128 136c0-17.673 14.327-32 32-32h192c17.673 0 32 14.327 32 32v240c0 17.673-14.327 32-32 32H160c-17.673 0-32-14.327-32-32V136z" fill="#162032" stroke="#22c3e6" stroke-opacity="0.78" stroke-width="10"/>
-  <path d="M222 198l96 58-96 58V198z" fill="url(#brPlay)"/>
-  <circle cx="172" cy="156" r="10" fill="#5ed4f2"/>
-  <circle cx="172" cy="206" r="10" fill="#5ed4f2" fill-opacity="0.5"/>
-  <circle cx="172" cy="256" r="10" fill="#5ed4f2" fill-opacity="0.4"/>
-  <circle cx="172" cy="306" r="10" fill="#ff7378" fill-opacity="0.55"/>
-  <circle cx="172" cy="356" r="10" fill="#ff7378" fill-opacity="0.85"/>
+
+  <!-- App Icon Rounded Background -->
+  <rect width="512" height="512" rx="112" fill="url(#wbBg)"/>
+  <rect x="20" y="20" width="472" height="472" rx="96" stroke="url(#wbBorder)" stroke-width="4"/>
+
+  <!-- Isometric Watchbook Mark -->
+  <g transform="translate(256 256) scale(1.14) translate(-256 -256)">
+    <!-- Outer Book Silhouette (Back cover top + Spine + Front cover) -->
+    <path
+      d="M156 168
+         C156 162 160 157 165 155
+         L289 99
+         C295 96 301 100 301 107
+         L301 130
+         L346 110
+         C352 107 358 112 358 119
+         L358 340
+         C358 346 354 351 349 353
+         L216 413
+         C204 418 189 417 177 411
+         L165 404
+         C159 400 156 394 156 387
+         Z"
+      fill="url(#wbCover)"
+    />
+
+    <!-- Top Pages Channel (Dark Noir Interior) -->
+    <path
+      d="M174 166
+         L288 115
+         L316 126
+         L214 172
+         C204 176 192 176 182 171
+         Z"
+      fill="#0b101a"
+    />
+
+    <!-- Spine Tri-Stripe (Crimson / Obsidian / Cyan) -->
+    <g clip-path="url(#wbSpineClip)">
+      <rect x="166" y="176" width="12.5" height="224" fill="url(#wbRed)"/>
+      <rect x="178.5" y="176" width="12" height="224" fill="#0b101a"/>
+      <rect x="190.5" y="176" width="12.5" height="224" fill="url(#wbCyan)"/>
+    </g>
+
+    <!-- Recessed Cinema Screen Cutout with 3D Crimson & Cyan Bevel -->
+    <g clip-path="url(#wbScreenClip)">
+      <rect x="230" y="160" width="106" height="114" fill="#0b101a"/>
+      <!-- Right Inner Depth Wall (Crimson) -->
+      <polygon points="317,164 334,160 334,230 317,221" fill="url(#wbRed)"/>
+      <!-- Bottom Inner Depth Wall (Cyan) -->
+      <polygon points="232,257 317,219 332,228 232,273" fill="url(#wbCyan)"/>
+    </g>
+
+    <!-- Isometric Play Mark on Cover -->
+    <path
+      d="M270 293 L307 303 L270 340 Z"
+      fill="#0b101a"
+      stroke="#0b101a"
+      stroke-width="10"
+      stroke-linejoin="round"
+    />
+  </g>
 </svg>
